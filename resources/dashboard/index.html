@@ -1,0 +1,621 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <!--
+      A dashboard pane is a trusted, local document: no remote origins, no inline
+      event handlers, and no `unsafe-eval`. It can only navigate itself — every tile is
+      an ordinary http(s) link, so there is no command channel and no bridge to get
+      wrong.
+    -->
+
+    <!--
+      This page is rendered per pane by `browserDashboard.ts`, which substitutes a
+      JSON payload into the element at the end of the body. It is deliberately
+      self-contained — inline CSS, no build step, no fonts, no network — so it paints
+      on the first frame in a pane of any size and cannot be the reason a browser pane
+      is slow to appear.
+    -->
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src data:; form-action 'none'; base-uri 'none'"
+    />
+    <!--
+      Deliberately untitled.
+
+      Electron reports a page's `document.title` to the pane header through
+      `page-title-updated`, so a title here labels the pane itself: a browser the
+      user has not navigated anywhere came up reading "Dashboard", as though it
+      were a site they had opened. The pane's identity is its nickname; the
+      secondary header slot is for the page actually being shown. Leaving this empty
+      keeps an untouched browser pane blank until the user goes somewhere.
+    -->
+    <title></title>
+    <style>
+      :root {
+        color-scheme: dark;
+        --ink: #f4f4f7;
+        --ink-2: rgb(244 244 247 / 0.66);
+        --ink-3: rgb(244 244 247 / 0.4);
+        --line: rgb(255 255 255 / 0.1);
+        --line-2: rgb(255 255 255 / 0.16);
+        --accent: #7c8cff;
+        --focus: #78a9ff;
+        --r: 14px;
+        /*
+         * The room, in four custom properties. The start page is the largest
+         * surface a fresh browser pane shows, so it wears the app theme: main
+         * sends the theme name in the payload and the script sets it on <html>.
+         */
+        --bg: #0a0a0e;
+        --wash-1: rgb(124 140 255 / 0.16);
+        --wash-2: rgb(120 90 255 / 0.13);
+        --wash-3: rgb(94 234 212 / 0.1);
+        --field: rgb(255 255 255 / 0.05);
+        --field-hover: rgb(255 255 255 / 0.09);
+        --glyph: linear-gradient(160deg, rgb(124 140 255 / 0.92), rgb(120 90 255 / 0.88));
+      }
+
+      :root[data-theme='crystal'] {
+        --accent: #7fdcff;
+        --focus: #7fdcff;
+        --bg: #060e22;
+        --wash-1: rgb(127 220 255 / 0.16);
+        --wash-2: rgb(56 189 248 / 0.14);
+        --wash-3: rgb(191 240 255 / 0.1);
+        --field: rgb(255 255 255 / 0.07);
+        --field-hover: rgb(255 255 255 / 0.12);
+        --glyph: linear-gradient(160deg, rgb(127 220 255 / 0.92), rgb(56 189 248 / 0.88));
+      }
+
+      :root[data-theme='prismatic'] {
+        --accent: #a78bfa;
+        --focus: #c4b5fd;
+        --bg: #0a0618;
+        --wash-1: rgb(139 123 255 / 0.18);
+        --wash-2: rgb(255 122 217 / 0.12);
+        --wash-3: rgb(110 243 255 / 0.1);
+        --field: rgb(255 255 255 / 0.06);
+        --field-hover: rgb(255 255 255 / 0.11);
+        --glyph: linear-gradient(160deg, rgb(139 123 255 / 0.92), rgb(255 122 217 / 0.85));
+      }
+
+      :root[data-theme='light'] {
+        color-scheme: light;
+        --ink: #16181d;
+        --ink-2: rgb(22 24 29 / 0.72);
+        --ink-3: rgb(22 24 29 / 0.5);
+        --line: rgb(15 23 42 / 0.1);
+        --line-2: rgb(15 23 42 / 0.2);
+        --accent: #0e9f6e;
+        --focus: #0b8a60;
+        --bg: #eef1f6;
+        --wash-1: rgb(16 185 129 / 0.1);
+        --wash-2: rgb(59 130 246 / 0.08);
+        --wash-3: rgb(148 163 184 / 0.1);
+        --field: rgb(255 255 255 / 0.7);
+        --field-hover: rgb(255 255 255 / 0.95);
+        --glyph: linear-gradient(160deg, rgb(16 185 129 / 0.9), rgb(5 150 105 / 0.85));
+      }
+
+      :root[data-theme='contrast'] {
+        --ink: #ffffff;
+        --ink-2: #ffffff;
+        --ink-3: rgb(255 255 255 / 0.8);
+        --line: #ffffff;
+        --line-2: #ffffff;
+        --accent: #ffff00;
+        --focus: #ffff00;
+        --bg: #000000;
+        --wash-1: transparent;
+        --wash-2: transparent;
+        --wash-3: transparent;
+        --field: #000000;
+        --field-hover: rgb(255 255 255 / 0.12);
+        --glyph: linear-gradient(160deg, #ffff00, #cccc00);
+      }
+
+      * {
+        box-sizing: border-box;
+      }
+
+      html,
+      body {
+        height: 100%;
+      }
+
+      body {
+        margin: 0;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        padding: clamp(20px, 4vh, 44px) clamp(20px, 4vw, 52px);
+        overflow: auto;
+        background:
+          radial-gradient(120% 90% at 12% 0%, var(--wash-1), transparent 58%),
+          radial-gradient(110% 80% at 92% 8%, var(--wash-2), transparent 55%),
+          radial-gradient(120% 100% at 60% 100%, var(--wash-3), transparent 60%),
+          var(--bg);
+        color: var(--ink);
+        font: 15px/1.5 "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
+        -webkit-font-smoothing: antialiased;
+      }
+
+      /*
+       * One composed column, centred both ways.
+       *
+       * The old page stacked full-width blocks from the top and left a tall pane
+       * with a void under its shortcuts. A max-width column with `margin: auto`
+       * centres the composition when the pane is tall and scrolls normally when
+       * it is short — the margin trick, not `justify-content: center`, because
+       * centring an overflowing flex column clips its top.
+       */
+      .col {
+        width: min(780px, 100%);
+        margin: auto;
+        display: flex;
+        flex-direction: column;
+        gap: clamp(16px, 2.6vh, 28px);
+      }
+
+      /* Never let a short pane clip the clock, and never scroll the clock away:
+         the header is the one thing that must always be visible. */
+      header {
+        flex: 0 0 auto;
+      }
+
+      .clock {
+        margin: 0;
+        font-size: clamp(34px, 6.4vh, 56px);
+        font-weight: 250;
+        letter-spacing: -0.03em;
+        line-height: 1;
+        /* Tabular so the width does not jitter once a second; this is the whole
+           reason a clock in a pane feels cheap without it. */
+        font-variant-numeric: tabular-nums;
+      }
+
+      .date {
+        margin: 8px 0 0;
+        color: var(--ink-3);
+        font-size: 13px;
+        letter-spacing: 0.04em;
+        text-transform: uppercase;
+      }
+
+      .pane-id {
+        margin: 2px 0 0;
+        color: var(--ink-3);
+        font-size: 12px;
+      }
+
+      .pane-id b {
+        color: var(--ink-2);
+        font-weight: 600;
+      }
+
+      /* ---- omnibox ------------------------------------------------------- */
+
+      form.omni {
+        flex: 0 0 auto;
+        display: flex;
+        gap: 10px;
+      }
+
+      .omni input {
+        flex: 1 1 auto;
+        min-width: 0;
+        height: 46px;
+        padding: 0 16px;
+        border: 1px solid var(--line-2);
+        border-radius: var(--r);
+        background: var(--field);
+        color: var(--ink);
+        font: inherit;
+        font-size: 15px;
+        outline: none;
+        transition: border-color 0.14s, background 0.14s;
+      }
+
+      .omni input::placeholder {
+        color: var(--ink-3);
+      }
+
+      .omni input:focus-visible {
+        border-color: var(--focus);
+        background: var(--field-hover);
+      }
+
+      .omni button {
+        flex: 0 0 auto;
+        height: 46px;
+        padding: 0 20px;
+        border: 1px solid var(--line-2);
+        border-radius: var(--r);
+        background: var(--field);
+        color: var(--ink);
+        font: inherit;
+        font-size: 14px;
+        cursor: pointer;
+        transition: background 0.14s, border-color 0.14s;
+      }
+
+      .omni button:hover {
+        background: var(--field-hover);
+      }
+
+      /* ---- sections ------------------------------------------------------ */
+
+      section {
+        flex: 0 0 auto;
+      }
+
+      h2 {
+        margin: 0 0 10px;
+        color: var(--ink-3);
+        font-size: 11px;
+        font-weight: 600;
+        letter-spacing: 0.1em;
+        text-transform: uppercase;
+      }
+
+      .grid {
+        display: grid;
+        grid-template-columns: repeat(auto-fill, minmax(190px, 1fr));
+        gap: 10px;
+      }
+
+      /*
+       * A tile is an `<a>`, so it is focusable, activatable with Enter and
+       * announced as a link — no `role="button"` and no keydown handler to get
+       * wrong. The action travels as a URL that main intercepts, so the page needs
+       * no bridge, no node integration and no preload script.
+       */
+      .tile {
+        display: flex;
+        align-items: center;
+        gap: 11px;
+        min-height: 52px;
+        padding: 10px 13px;
+        border: 1px solid var(--line);
+        border-radius: 12px;
+        background: var(--field);
+        color: var(--ink);
+        text-decoration: none;
+        transition: background 0.14s, border-color 0.14s, transform 0.14s;
+      }
+
+      .tile:hover {
+        background: var(--field-hover);
+        border-color: var(--line-2);
+        transform: translateY(-1px);
+      }
+
+      .tile:focus-visible {
+        outline: 2px solid var(--focus);
+        outline-offset: 2px;
+      }
+
+
+      .tile .body {
+        /*
+         * A flex column, not a plain span. `name` and `cmd` are `display: block`, and
+         * block boxes inside an inline box render overlapping — which is exactly what
+         * they did, and it reads as a broken layout rather than as invalid nesting.
+         */
+        display: flex;
+        flex-direction: column;
+        gap: 1px;
+        min-width: 0;
+      }
+
+      .tile .glyph {
+        flex: 0 0 auto;
+        display: grid;
+        place-items: center;
+        width: 30px;
+        height: 30px;
+        border-radius: 9px;
+        background: var(--glyph);
+        color: #fff;
+        font-size: 12px;
+        font-weight: 650;
+        text-transform: uppercase;
+        /* The badge is a fixed 30px; a longer string must not widen it. */
+        overflow: hidden;
+      }
+
+      :root[data-theme='contrast'] .tile .glyph {
+        color: #000;
+      }
+
+      .tile .name {
+        display: block;
+        overflow: hidden;
+        font-size: 13.5px;
+        font-weight: 550;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+
+      .tile .cmd {
+        display: block;
+        overflow: hidden;
+        color: var(--ink-3);
+        font-family: "Cascadia Code", Consolas, monospace;
+        font-size: 11px;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+
+      .empty {
+        color: var(--ink-3);
+        font-size: 13px;
+      }
+
+      footer {
+        flex: 0 0 auto;
+        margin-top: 4px;
+      }
+
+      /*
+       * The shortcuts are a footnote, not a section: two columns of quiet rows
+       * under the grids that are actually clickable. One column in a narrow
+       * pane rather than two crushed ones.
+       */
+      .keys {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 6px 18px;
+        color: var(--ink-3);
+        font-size: 12.5px;
+      }
+
+      @media (max-width: 560px) {
+        .keys {
+          grid-template-columns: minmax(0, 1fr);
+        }
+      }
+
+      .keys div {
+        display: flex;
+        align-items: baseline;
+        gap: 8px;
+      }
+
+      kbd {
+        flex: 0 0 auto;
+        min-width: 20px;
+        padding: 2px 6px;
+        border: 1px solid var(--line-2);
+        border-bottom-width: 2px;
+        border-radius: 6px;
+        background: var(--field);
+        color: var(--ink);
+        font-family: inherit;
+        font-size: 11px;
+        text-align: center;
+      }
+
+      /*
+       * A short pane drops the least useful column first. The `keys` grid is
+       * already `auto-fill`, so it reflows; this only hides the shortcuts outright
+       * when there is genuinely no room, rather than letting them push the links
+       * off-screen.
+       */
+      @media (max-height: 380px) {
+        footer {
+          display: none;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <main class="col">
+      <header>
+        <h1 class="clock" id="clock">--:--</h1>
+        <p class="date" id="date">&nbsp;</p>
+        <p class="pane-id">pane <b id="nick"></b></p>
+      </header>
+
+      <form class="omni" id="omni" autocomplete="off">
+        <input
+          id="q"
+          type="text"
+          placeholder="Search, or type a URL"
+          aria-label="Search, or type a URL"
+          spellcheck="false"
+        />
+        <button type="submit">Go</button>
+      </form>
+
+      <section id="recent-section" hidden>
+        <h2>Recent</h2>
+        <div class="grid" id="recent"></div>
+      </section>
+
+      <section id="sites-section" hidden>
+        <h2>Open in this workspace</h2>
+        <div class="grid" id="sites"></div>
+      </section>
+
+      <footer>
+        <h2>Shortcuts</h2>
+        <div class="keys" id="keys"></div>
+      </footer>
+    </main>
+
+    <!--
+      The payload, and it is here FIRST on purpose.
+
+      An inline `<script>` runs at its position in the parse, so a script above this
+      element gets `null` from `getElementById`, throws on its first line, and skips
+      the entire page — no clock, no tiles, no shortcuts. Nothing appears broken; the
+      CSS still paints, so it reads as a design problem rather than a crash.
+
+      It is an inert JSON block, not executable script: `type="application/json"` is
+      never run, and it is read with `textContent` alone. Keeping user data out of
+      executable source is the point — a tool name gets typed and pasted.
+    -->
+    <script id="pano-payload" type="application/json">
+      __PANO_PAYLOAD__
+    </script>
+
+    <script>
+      /*
+       * Read from the element above. Parsed as text, so nothing in it is ever treated
+       * as markup or as code.
+       */
+      const PAYLOAD = JSON.parse(document.getElementById('pano-payload').textContent)
+
+      /* The page wears the app's theme before first paint of any content. */
+      document.documentElement.dataset.theme = PAYLOAD.theme || 'obsidian'
+
+      /* ---- clock ---------------------------------------------------------- */
+
+      /*
+       * `hour12: false` is not passed to `toLocaleTimeString`, because that option
+       * is not honoured consistently on Windows and produced a 12-hour clock with a
+       * leading zero on some builds. The format is built from parts instead.
+       */
+      function tick() {
+        const now = new Date()
+        const h = now.getHours()
+        const m = now.getMinutes()
+        document.getElementById('clock').textContent =
+          String(h).padStart(2, '0') + ':' + String(m).padStart(2, '0')
+        document.getElementById('date').textContent = now
+          .toLocaleDateString(undefined, { weekday: 'long', day: 'numeric', month: 'long' })
+      }
+      tick()
+      // Aligned to the next minute rather than every 60000ms, so the displayed
+      // minute changes when it should instead of drifting by however long the page
+      // took to load.
+      setTimeout(function resync() {
+        tick()
+        setTimeout(resync, 60000 - (Date.now() % 60000))
+      }, 60000 - (Date.now() % 60000))
+
+      document.getElementById('nick').textContent = PAYLOAD.nickname || '—'
+
+      /* ---- tiles ---------------------------------------------------------- */
+
+      function tile(href, name, command, glyph) {
+        const a = document.createElement('a')
+        a.className = 'tile'
+        a.href = href
+        const g = document.createElement('span')
+        g.className = 'glyph'
+        // `textContent`, never `innerHTML`: a tool name is user data and this
+        // document is served from the app's own origin.
+        g.textContent = glyph || (name || '?').slice(0, 2)
+        const body = document.createElement('span')
+        body.className = 'body'
+        const n = document.createElement('span')
+        n.className = 'name'
+        n.textContent = name
+        body.appendChild(n)
+        if (command) {
+          const c = document.createElement('span')
+          c.className = 'cmd'
+          c.textContent = command
+          body.appendChild(c)
+        }
+        a.append(g, body)
+        return a
+      }
+
+      /*
+       * Browsing only.
+       *
+       * Tools used to be here and were wrong: this is a browser pane, so anything
+       * about the terminal or the agent is a subject the pane cannot answer. Running a
+       * tool from here also opened a *terminal* pane, which is not where the user was
+       * looking — a shortcut that changes what kind of pane you are in, from inside
+       * the other kind of pane.
+       *
+       * Tools in a new workspace are handled where they belong, by seeding the
+       * workspace itself.
+       */
+
+      const sites = PAYLOAD.sites || []
+      if (sites.length) {
+        const host = document.getElementById('sites')
+        for (const s of sites) {
+          const label = s.title && s.title !== s.url ? s.title : s.url
+          let host2 = ''
+          try {
+            host2 = new URL(s.url).hostname
+          } catch {
+            // A stored URL that no longer parses should still render as a link rather
+            // than throwing away the whole section.
+          }
+          host.appendChild(tile(s.url, label, host2, host2.slice(0, 1)))
+        }
+        document.getElementById('sites-section').hidden = false
+      }
+
+      /*
+       * Recent: the machine's own frecency — where the user actually goes,
+       * ranked by visits decayed with age (main scores it; the page only
+       * renders it). It is the grid that makes a tall pane look composed
+       * instead of abandoned, and the one thing a start page is for: getting
+       * back to somewhere without typing.
+       */
+      const recent = PAYLOAD.recent || []
+      if (recent.length) {
+        const grid = document.getElementById('recent')
+        for (const s of recent) {
+          let hostName = ''
+          try {
+            hostName = new URL(s.url).hostname
+          } catch {
+            // Render as-is rather than dropping the row.
+          }
+          const label = s.title && s.title !== s.url ? s.title : hostName || s.url
+          grid.appendChild(tile(s.url, label, hostName, hostName.slice(0, 1)))
+        }
+        document.getElementById('recent-section').hidden = false
+      }
+
+      /* ---- shortcuts ------------------------------------------------------ */
+
+      const keys = document.getElementById('keys')
+      for (const [combo, what] of PAYLOAD.shortcuts || []) {
+        const row = document.createElement('div')
+        // One `kbd` per key in the combo, so `Ctrl+Shift+F` reads as three keys
+        // rather than as one long label.
+        for (const key of combo.split('+')) {
+          const kbd = document.createElement('kbd')
+          kbd.textContent = key
+          row.appendChild(kbd)
+        }
+        const label = document.createElement('span')
+        label.textContent = what
+        row.appendChild(label)
+        keys.appendChild(row)
+      }
+
+      /* ---- omnibox -------------------------------------------------------- */
+
+      /*
+       * Handled entirely in the page: assigning `location.href` navigates the guest
+       * normally, so the omnibox needs no round trip through main for the common
+       * case of typing a URL. Main still normalises bare hosts, so
+       * `example.com` works here exactly as it does in the pane's address bar.
+       */
+      document.getElementById('omni').addEventListener('submit', function (event) {
+        event.preventDefault()
+        const raw = document.getElementById('q').value.trim()
+        if (!raw) return
+        location.href = raw
+        document.getElementById('q').blur()
+      })
+
+      document.getElementById('q').focus()
+    </script>
+
+  </body>
+
+</html>

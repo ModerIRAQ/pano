@@ -1,0 +1,74 @@
+{
+  "name": "pano",
+  "version": "0.2.0",
+  "description": "Pano — an AI-managed desktop workspace (Electron edition)",
+  "main": "./out/main/index.js",
+  "author": "ModerIRAQ",
+  "license": "MIT",
+  "homepage": "https://pano.iqtp.top",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/ModerIRAQ/pano.git"
+  },
+  "bugs": {
+    "url": "https://github.com/ModerIRAQ/pano/issues"
+  },
+  "keywords": [
+    "electron",
+    "terminal",
+    "conpty",
+    "workspace",
+    "ai-agents",
+    "browser",
+    "windows"
+  ],
+  "private": true,
+  "scripts": {
+    "setup": "npm install --ignore-scripts && node node_modules/electron/install.js && node scripts/patch-native.mjs && npm run rebuild && npm run icons",
+    "dev": "electron-vite dev",
+    "dev:interactive": "powershell -ExecutionPolicy Bypass -File scripts/launch-interactive.ps1",
+    "start": "electron-vite preview",
+    "build": "electron-vite build",
+    "typecheck:node": "tsc --noEmit -p tsconfig.node.json",
+    "typecheck:web": "tsc --noEmit -p tsconfig.web.json",
+    "typecheck": "npm run typecheck:node && npm run typecheck:web",
+    "test": "node scripts/test.mjs run",
+    "test:watch": "node scripts/test.mjs",
+    "icons": "node scripts/make-icons.mjs",
+    "website": "node scripts/serve-website.mjs",
+    "package": "electron-vite build && electron-builder --win --config electron-builder.yml",
+    "build:win-sys": "node scripts/build-win-sys.mjs",
+    "rebuild": "electron-rebuild -f -o node-pty,better-sqlite3 && npm run build:win-sys"
+  },
+  "dependencies": {
+    "@xterm/addon-fit": "0.10.0",
+    "@xterm/addon-search": "0.15.0",
+    "@xterm/addon-serialize": "0.13.0",
+    "@xterm/addon-unicode11": "0.8.0",
+    "@xterm/addon-web-links": "0.11.0",
+    "@xterm/xterm": "5.5.0",
+    "better-sqlite3": "11.10.0",
+    "lucide-react": "^1.52.0",
+    "motion": "12.23.24",
+    "node-pty": "1.0.0",
+    "react": "19.1.0",
+    "react-dom": "19.1.0",
+    "ssh2": "1.17.0",
+    "zustand": "5.0.8"
+  },
+  "devDependencies": {
+    "@electron/rebuild": "4.0.1",
+    "@types/better-sqlite3": "7.6.12",
+    "@types/node": "22.16.4",
+    "@types/react": "19.1.9",
+    "@types/react-dom": "19.1.7",
+    "@types/ssh2": "1.15.6",
+    "@vitejs/plugin-react": "4.7.0",
+    "electron": "38.2.0",
+    "electron-builder": "25.1.8",
+    "electron-vite": "3.1.0",
+    "typescript": "5.9.2",
+    "vite": "6.3.5",
+    "vitest": "3.2.4"
+  }
+}

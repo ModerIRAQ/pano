@@ -1,0 +1,512 @@
+/*
+ * Design tokens.
+ *
+ * Pano's own palette, decided for this build: "aurora glass". Glassmorphism at
+ * its best is cool light through cold glass, so the accent is periwinkle — the
+ * same sky the aurora wallpaper is lit by — over cool graphite surfaces. The
+ * Avalonia build's crimson/plum identity is deliberately retired; only the
+ * high-contrast palette survives from it, because accessibility owns colours.
+ *
+ * Two palettes:
+ *   [data-theme='dark']  the default Pano look
+ *   [data-theme='contrast']  pure black / white / yellow
+ *
+ * The `--glass-*` family drives the Windows 11 system backdrop. `--glass-tint`
+ * is deliberately translucent: Electron puts real Mica behind the window, and a
+ * fully opaque surface would hide it.
+ */
+
+:root {
+  /* ---- Theme B: Smoked Obsidian (Default) -------------------------------- */
+  /* Mint aurora accent over smoked dark glass */
+  --accent: #39d08f;
+  --accent-bright: #5cd8a4;
+  --accent-dim: #27a06b;
+  --accent-glow: rgb(57 208 143 / 0.3);
+  --accent-wash: rgb(57 208 143 / 0.12);
+  --accent-2: #2ad3c5;
+  --accent-2-glow: rgb(42 211 197 / 0.28);
+
+  --danger: #f43f5e;
+  --danger-bright: #fb7185;
+  --danger-wash: rgb(244 63 94 / 0.16);
+
+  /* Semantic dark surfaces */
+  --surface-0: #03050c;
+  --surface-1: #070b16;
+  --surface-2: #0e1526;
+  --surface-3: #162038;
+  --surface-glass: rgb(14 22 46 / 0.82);
+  --surface-glass-strong: rgb(18 28 58 / 0.94);
+  --surface-flyout: rgb(10 16 36 / 0.96);
+
+  /* Text hierarchy */
+  --text-1: #ffffff;
+  --text-2: rgb(255 255 255 / 0.88);
+  --text-3: rgb(255 255 255 / 0.7);
+  --text-4: rgb(255 255 255 / 0.5);
+  /*
+   * The dimmest step that still carries *information* (kind labels, hints,
+   * counts). It used to sit at 0.3, which is below 3:1 on the most translucent
+   * glass over a bright wallpaper — decoration-level contrast on text people
+   * read. 0.42 clears the floor; anything dimmer is decoration, not text.
+   */
+  --text-5: rgb(255 255 255 / 0.42);
+
+  /*
+   * Type ramp. One family, deliberate steps: small-caps labels, meta, body,
+   * row titles, section heads, display. Everything sizes through these so a
+   * ui-scale change moves the whole hierarchy, and so no component invents
+   * its own 11.5px again.
+   */
+  --fs-caps: calc(10px * var(--ui-scale));
+  --fs-meta: calc(11px * var(--ui-scale));
+  --fs-body: calc(13px * var(--ui-scale));
+  --fs-row: calc(14px * var(--ui-scale));
+  --fs-head: calc(17px * var(--ui-scale));
+  --fs-display: calc(26px * var(--ui-scale));
+  /** Tracking for the small-caps label voice (section headers, chips). */
+  --track-caps: 0.07em;
+  /** Counters, clocks and token sums: digits that must not jitter. */
+  --numeric: tabular-nums;
+
+  /* Lines */
+  --line-1: rgb(255 255 255 / 0.04);
+  --line-2: rgb(255 255 255 / 0.08);
+  --line-3: rgb(255 255 255 / 0.14);
+  --line-4: rgb(255 255 255 / 0.26);
+
+  /*
+   * Surface washes: the five steps of "a little lighter than the surface under
+   * it" that hovers, fills, chips and hairlines all borrow. Components used to
+   * spell ~70 literal white alphas; on a light theme every one of them is
+   * invisible, so they live here now and flip with the theme. Dark values are
+   * the exact literals they replace.
+   */
+  --wash-0: rgb(255 255 255 / 0.04);
+  --wash-1: rgb(255 255 255 / 0.07);
+  --wash-2: rgb(255 255 255 / 0.11);
+  --wash-3: rgb(255 255 255 / 0.16);
+  --wash-4: rgb(255 255 255 / 0.25);
+
+  /* Geometry */
+  --pane-radius: 16px;
+  /*
+   * The one window-to-content margin. Rail inset, capsule offset and grid
+   * padding all read this; three different edge margins in one frame (16/14/8)
+   * is exactly what a token exists to prevent.
+   */
+  --edge: 16px;
+  --title-bar-h: 40px;
+  /*
+   * The strip the layout gives the title bar right now: its full height while
+   * the bar is persistently shown, 0 while it auto-hides (autoHideTitleBar, in
+   * every window mode — App.tsx sets `body[data-title-bar-shown]` from the
+   * same boolean the canvas reservation uses). Surfaces that dodge the bar,
+   * like the rail, read this instead of the raw height so they settle over
+   * the space that actually exists.
+   */
+  --title-bar-reserve: 0px;
+  --glass-page: rgb(0 0 0 / 0.22);
+  --tool-opacity: 0.9;
+  --grid-padding: 16px;
+  --grid-gap: 8px;
+  --ui-scale: 1;
+
+  /* Glassmorphism: Smoked Obsidian */
+  --glass-tint: rgb(10 18 44 / 0.72);
+  --glass-tint-strong: rgb(14 24 56 / 0.84);
+  --glass-content: rgb(8 14 36 / 0.5);
+  --glass-header: rgb(255 255 255 / 0.05);
+  --glass-header-active: rgb(57 208 143 / 0.14);
+  --glass-edge: rgb(255 255 255 / 0.10);
+  --glass-edge-strong: rgb(57 208 143 / 0.35);
+  --glass-sheen: transparent;
+  --glass-sheen-fill: linear-gradient(180deg, transparent, transparent);
+  --glass-grain: 0.04;
+  --glass-blur-val: blur(18px) saturate(1.4) brightness(0.96);
+  --glass-blur: var(--glass-blur-val);
+
+  /* Motion */
+  --ease-out-expo: cubic-bezier(0.16, 1, 0.3, 1);
+  --ease-in-quad: cubic-bezier(0.5, 0, 0.75, 0);
+  --ease-spring: cubic-bezier(0.34, 1.56, 0.64, 1);
+  --ease-emphasized: cubic-bezier(0.2, 0, 0, 1);
+  --ease-standard: cubic-bezier(0.2, 0, 0, 1);
+  --focus: var(--accent-bright);
+  --font-mono: 'Cascadia Mono', Consolas, ui-monospace, monospace;
+  --dur-fast: 120ms;
+  --dur-base: 200ms;
+  --dur-slow: 320ms;
+  --dur-slower: 480ms;
+
+  /* Depth */
+  --shadow-pane:
+    0 1px 0 0 rgb(255 255 255 / 0.08) inset, 0 0 0 1px rgb(255 255 255 / 0.08),
+    0 8px 24px -6px rgb(0 0 0 / 0.65), 0 24px 64px -16px rgb(0 0 0 / 0.6);
+  --shadow-flyout:
+    0 1px 0 0 rgb(255 255 255 / 0.1) inset, 0 0 0 1px rgb(255 255 255 / 0.12),
+    0 12px 40px -8px rgb(0 0 0 / 0.7), 0 32px 80px -24px rgb(0 0 0 / 0.65);
+  --shadow-capsule:
+    0 1px 0 0 rgb(255 255 255 / 0.1) inset, 0 0 0 1px rgb(255 255 255 / 0.14),
+    0 6px 20px -4px rgb(0 0 0 / 0.6), 0 20px 48px -12px rgb(0 0 0 / 0.55);
+
+  --popover-tint: rgb(10 16 36 / 0.90);
+  --popover-tint-hover: rgb(255 255 255 / 0.08);
+
+  /*
+   * Per-pane-kind accents. Focus and identity colour, threaded through the
+   * pane header edge, the rail's preview dot and the carousel: a six-pane
+   * canvas reads as three kinds at a glance instead of six identical cards.
+   */
+  --accent-terminal: #39d08f;
+  --accent-browser: #2ad3c5;
+  --accent-tool: #a78bfa;
+
+  /*
+   * The ambient field: four oversized washes that *are* the wallpaper when the
+   * user has not chosen a photo. Theme-derived, so switching theme recolours
+   * the room, not just the chrome.
+   */
+  --ambient-1: rgb(124 140 255 / 0.16);
+  --ambient-2: rgb(148 108 255 / 0.14);
+  --ambient-3: rgb(94 234 212 / 0.12);
+  --ambient-4: rgb(125 211 252 / 0.1);
+}
+
+/* ---- Theme B: Smoked Obsidian (explicit data-theme) ---------------------- */
+:root[data-theme='obsidian'] {
+  --accent: #39d08f;
+  --accent-bright: #5cd8a4;
+  --accent-dim: #27a06b;
+  --accent-glow: rgb(57 208 143 / 0.3);
+  --accent-wash: rgb(57 208 143 / 0.12);
+  --accent-2: #2ad3c5;
+  --accent-2-glow: rgb(42 211 197 / 0.28);
+
+  --surface-0: #03050c;
+  --surface-1: #070b16;
+  --surface-2: #0e1526;
+  --surface-3: #162038;
+  --surface-glass: rgb(14 22 46 / 0.82);
+  --surface-glass-strong: rgb(18 28 58 / 0.94);
+  --surface-flyout: rgb(10 16 36 / 0.96);
+
+  --glass-tint: rgb(10 18 44 / 0.72);
+  --glass-tint-strong: rgb(14 24 56 / 0.84);
+  --glass-content: rgb(8 14 36 / 0.5);
+  --glass-header: rgb(255 255 255 / 0.05);
+  --glass-header-active: rgb(57 208 143 / 0.14);
+  --glass-edge: rgb(255 255 255 / 0.10);
+  --glass-edge-strong: rgb(57 208 143 / 0.35);
+  --glass-sheen: transparent;
+  --glass-sheen-fill: linear-gradient(180deg, transparent, transparent);
+  --glass-blur-val: blur(18px) saturate(1.4) brightness(0.96);
+  --glass-blur: var(--glass-blur-val);
+
+  --shadow-pane:
+    0 1px 0 0 rgb(255 255 255 / 0.08) inset, 0 0 0 1px rgb(255 255 255 / 0.08),
+    0 8px 24px -6px rgb(0 0 0 / 0.65), 0 24px 64px -16px rgb(0 0 0 / 0.6);
+  --shadow-flyout:
+    0 1px 0 0 rgb(255 255 255 / 0.1) inset, 0 0 0 1px rgb(255 255 255 / 0.12),
+    0 12px 40px -8px rgb(0 0 0 / 0.7), 0 32px 80px -24px rgb(0 0 0 / 0.65);
+  --shadow-capsule:
+    0 1px 0 0 rgb(255 255 255 / 0.1) inset, 0 0 0 1px rgb(255 255 255 / 0.14),
+    0 6px 20px -4px rgb(0 0 0 / 0.6), 0 20px 48px -12px rgb(0 0 0 / 0.55);
+
+  --popover-tint: rgb(10 16 36 / 0.90);
+}
+
+/* ---- Theme A: Frosted Crystal -------------------------------------------- */
+:root[data-theme='crystal'] {
+  --accent: #7fdcff;
+  --accent-bright: #bff0ff;
+  --accent-dim: #38bdf8;
+  --accent-glow: rgb(127 220 255 / 0.42);
+  --accent-wash: rgb(127 220 255 / 0.15);
+  --accent-2: #38bdf8;
+  --accent-2-glow: rgb(56 189 248 / 0.3);
+
+  --surface-0: #060e22;
+  --surface-1: #0c1634;
+  --surface-2: #14224c;
+  --surface-3: #1d3066;
+  --surface-glass: rgb(20 38 78 / 0.78);
+  --surface-glass-strong: rgb(26 50 100 / 0.90);
+  --surface-flyout: rgb(16 32 68 / 0.94);
+
+  --glass-tint: rgb(18 36 68 / 0.65);
+  --glass-tint-strong: rgb(24 48 88 / 0.75);
+  --glass-content: rgb(14 28 58 / 0.48);
+  --glass-header: rgb(255 255 255 / 0.12);
+  --glass-header-active: rgb(127 220 255 / 0.22);
+  --glass-edge: rgb(255 255 255 / 0.38);
+  --glass-edge-strong: rgb(255 255 255 / 0.75);
+  --glass-sheen: transparent;
+  --glass-sheen-fill: linear-gradient(180deg, transparent, transparent);
+  --glass-blur-val: blur(28px) saturate(1.7) brightness(1.08);
+  --glass-blur: var(--glass-blur-val);
+
+  --shadow-pane:
+    0 1.5px 0 0 rgb(255 255 255 / 0.35) inset, 0 0 0 1px rgb(255 255 255 / 0.25),
+    0 18px 50px -12px rgb(0 10 50 / 0.55), 0 28px 70px -18px rgb(0 15 60 / 0.5);
+  --shadow-flyout:
+    0 1.5px 0 0 rgb(255 255 255 / 0.4) inset, 0 0 0 1px rgb(255 255 255 / 0.3),
+    0 20px 50px -10px rgb(0 15 60 / 0.6);
+  --shadow-capsule:
+    0 1.5px 0 0 rgb(255 255 255 / 0.45) inset, 0 0 0 1px rgb(255 255 255 / 0.3),
+    0 14px 36px -8px rgb(0 15 60 / 0.55);
+
+  --popover-tint: rgb(16 32 68 / 0.88);
+
+  --accent-terminal: #7fdcff;
+  --accent-browser: #67e8f9;
+  --accent-tool: #c4b5fd;
+  --ambient-1: rgb(127 220 255 / 0.16);
+  --ambient-2: rgb(56 189 248 / 0.14);
+  --ambient-3: rgb(191 240 255 / 0.1);
+  --ambient-4: rgb(96 165 250 / 0.12);
+}
+
+/* ---- Theme C: Prismatic -------------------------------------------------- */
+:root[data-theme='prismatic'] {
+  --accent: #a78bfa;
+  --accent-bright: #c4b5fd;
+  --accent-dim: #8b5cf6;
+  --accent-glow: rgb(167 139 250 / 0.45);
+  --accent-wash: rgb(167 139 250 / 0.16);
+  --accent-2: #ff7ad9;
+  --accent-2-glow: rgb(255 122 217 / 0.35);
+  --prism: linear-gradient(135deg, #6ef3ff 0%, #8b7bff 35%, #ff7ad9 65%, #ffc36b 100%);
+
+  --surface-0: #0a0618;
+  --surface-1: #120c2b;
+  --surface-2: #1b123d;
+  --surface-3: #271a54;
+  --surface-glass: rgb(26 18 58 / 0.80);
+  --surface-glass-strong: rgb(34 24 76 / 0.92);
+  --surface-flyout: rgb(24 16 52 / 0.95);
+
+  --glass-tint: rgb(18 16 52 / 0.70);
+  --glass-tint-strong: rgb(26 22 68 / 0.82);
+  --glass-content: rgb(14 12 42 / 0.5);
+  --glass-header: rgb(255 255 255 / 0.08);
+  --glass-header-active: rgb(167 139 250 / 0.20);
+  --glass-edge: rgb(255 255 255 / 0.16);
+  --glass-edge-strong: rgb(255 255 255 / 0.45);
+  --glass-sheen: transparent;
+  --glass-sheen-fill: linear-gradient(180deg, transparent, transparent);
+  --glass-blur-val: blur(24px) saturate(1.85) brightness(1.02);
+  --glass-blur: var(--glass-blur-val);
+
+  --shadow-pane:
+    0 1px 0 0 rgb(255 255 255 / 0.14) inset, 0 0 0 1px rgb(255 255 255 / 0.1),
+    0 30px 70px -20px rgb(20 0 70 / 0.65), 0 0 40px -10px rgb(139 123 255 / 0.25);
+  --shadow-flyout:
+    0 1px 0 0 rgb(255 255 255 / 0.16) inset, 0 0 0 1px rgb(255 255 255 / 0.12),
+    0 24px 60px -15px rgb(20 0 70 / 0.7);
+  --shadow-capsule:
+    0 1px 0 0 rgb(255 255 255 / 0.16) inset, 0 0 0 1px rgb(255 255 255 / 0.14),
+    0 16px 40px -10px rgb(20 0 70 / 0.6);
+
+  --popover-tint: rgb(24 16 52 / 0.88);
+
+  --accent-terminal: #a78bfa;
+  --accent-browser: #6ef3ff;
+  --accent-tool: #ff7ad9;
+  --ambient-1: rgb(139 123 255 / 0.18);
+  --ambient-2: rgb(255 122 217 / 0.12);
+  --ambient-3: rgb(110 243 255 / 0.1);
+  --ambient-4: rgb(255 195 107 / 0.08);
+}
+
+/* ---- Theme: Daylight ------------------------------------------------------
+ * The light room. Same discipline as the dark ones — tinted glass, never flat
+ * white cards: surfaces are paper-warm whites, washes are ink at low alpha
+ * (the --wash-* flips), shadows are slate rather than black, and the accent
+ * deepens to a mint that holds 4.5:1 on white. The ambient field stays, in
+ * daylight hues, so the canvas is still a room and not a document.
+ */
+:root[data-theme='light'] {
+  color-scheme: light;
+
+  --accent: #0e9f6e;
+  --accent-bright: #047857;
+  --accent-dim: #059669;
+  --accent-glow: rgb(14 159 110 / 0.3);
+  --accent-wash: rgb(14 159 110 / 0.12);
+  --accent-2: #0891b2;
+  --accent-2-glow: rgb(8 145 178 / 0.25);
+
+  --danger: #e11d48;
+  --danger-bright: #be123c;
+  --danger-wash: rgb(225 29 72 / 0.12);
+
+  --surface-0: #e9edf3;
+  --surface-1: #f2f5f9;
+  --surface-2: #fafbfd;
+  --surface-3: #ffffff;
+  --surface-glass: rgb(255 255 255 / 0.78);
+  --surface-glass-strong: rgb(255 255 255 / 0.9);
+  --surface-flyout: rgb(252 253 255 / 0.96);
+
+  --text-1: #101318;
+  --text-2: rgb(16 19 24 / 0.88);
+  --text-3: rgb(16 19 24 / 0.72);
+  --text-4: rgb(16 19 24 / 0.56);
+  --text-5: rgb(16 19 24 / 0.45);
+
+  --line-1: rgb(15 23 42 / 0.06);
+  --line-2: rgb(15 23 42 / 0.1);
+  --line-3: rgb(15 23 42 / 0.18);
+  --line-4: rgb(15 23 42 / 0.3);
+
+  --wash-0: rgb(15 23 42 / 0.05);
+  --wash-1: rgb(15 23 42 / 0.08);
+  --wash-2: rgb(15 23 42 / 0.12);
+  --wash-3: rgb(15 23 42 / 0.18);
+  --wash-4: rgb(15 23 42 / 0.3);
+
+  --glass-tint: rgb(255 255 255 / 0.66);
+  --glass-tint-strong: rgb(255 255 255 / 0.82);
+  --glass-content: rgb(255 255 255 / 0.5);
+  --glass-header: rgb(15 23 42 / 0.04);
+  --glass-header-active: rgb(14 159 110 / 0.1);
+  --glass-edge: rgb(15 23 42 / 0.12);
+  --glass-edge-strong: rgb(14 159 110 / 0.4);
+  --glass-sheen: transparent;
+  --glass-sheen-fill: linear-gradient(180deg, transparent, transparent);
+  --glass-grain: 0.02;
+  --glass-blur-val: blur(18px) saturate(1.2) brightness(1.02);
+  --glass-blur: var(--glass-blur-val);
+
+  --shadow-pane:
+    0 1px 0 0 rgb(255 255 255 / 0.7) inset, 0 0 0 1px rgb(15 23 42 / 0.08),
+    0 8px 24px -8px rgb(15 23 42 / 0.16), 0 24px 64px -16px rgb(15 23 42 / 0.12);
+  --shadow-flyout:
+    0 1px 0 0 rgb(255 255 255 / 0.8) inset, 0 0 0 1px rgb(15 23 42 / 0.1),
+    0 12px 40px -8px rgb(15 23 42 / 0.2), 0 32px 80px -24px rgb(15 23 42 / 0.16);
+  --shadow-capsule:
+    0 1px 0 0 rgb(255 255 255 / 0.8) inset, 0 0 0 1px rgb(15 23 42 / 0.1),
+    0 6px 20px -4px rgb(15 23 42 / 0.16), 0 20px 48px -12px rgb(15 23 42 / 0.12);
+
+  --popover-tint: rgb(255 255 255 / 0.92);
+  --popover-tint-hover: rgb(15 23 42 / 0.06);
+
+  --focus: #047857;
+
+  --accent-terminal: #059669;
+  --accent-browser: #0891b2;
+  --accent-tool: #7c3aed;
+  --ambient-1: rgb(16 185 129 / 0.14);
+  --ambient-2: rgb(59 130 246 / 0.1);
+  --ambient-3: rgb(45 212 191 / 0.12);
+  --ambient-4: rgb(148 163 184 / 0.14);
+}
+
+/* ---- Theme: High Contrast (Accessibility) -------------------------------- */
+:root[data-theme='contrast'] {
+  --accent: #ffff00;
+  --accent-bright: #ffff66;
+  --accent-dim: #cccc00;
+  --accent-glow: rgb(255 255 0 / 0.4);
+  --accent-wash: rgb(255 255 0 / 0.14);
+
+  --surface-0: #000000;
+  --surface-1: #000000;
+  --surface-2: #000000;
+  --surface-3: #000000;
+  --surface-glass: rgb(0 0 0 / 0.96);
+  --surface-glass-strong: rgb(0 0 0 / 1);
+  --surface-flyout: rgb(0 0 0 / 1);
+
+  --text-1: #ffffff;
+  --text-2: #ffffff;
+  --text-3: #ffffff;
+  --text-4: rgb(255 255 255 / 0.85);
+  --text-5: rgb(255 255 255 / 0.7);
+
+  --line-1: rgb(255 255 255 / 0.5);
+  --line-2: rgb(255 255 255 / 0.7);
+  --line-3: #ffffff;
+  --line-4: #ffffff;
+
+  --glass-tint: rgb(0 0 0 / 0.97);
+  --glass-tint-strong: rgb(0 0 0 / 1);
+  --glass-content: rgb(0 0 0 / 1);
+  --glass-header: rgb(255 255 255 / 0.08);
+  --glass-header-active: rgb(255 255 0 / 0.16);
+  --glass-edge: #ffffff;
+  --glass-edge-strong: #ffffff;
+  --glass-sheen: rgb(255 255 255 / 0.1);
+  --glass-sheen-fill: none;
+  --glass-grain: 0;
+  --glass-blur-val: none;
+  --glass-blur: none !important;
+  --popover-tint: rgb(0 0 0 / 1);
+
+  --shadow-pane: 0 0 0 2px #ffffff;
+  --shadow-flyout: 0 0 0 2px #ffffff;
+  --shadow-capsule: 0 0 0 2px #ffffff;
+
+  /* Identity by shape and label, never by hue: one accent, no washes. */
+  --accent-terminal: #ffff00;
+  --accent-browser: #ffff00;
+  --accent-tool: #ffff00;
+  --ambient-1: transparent;
+  --ambient-2: transparent;
+  --ambient-3: transparent;
+  --ambient-4: transparent;
+}
+
+/*
+ * Flat panes: the user turned `glassPanes` off.
+ */
+body[data-glass='false'] {
+  --glass-sheen-fill: none;
+  --glass-grain: 0;
+  --glass-blur: none !important;
+}
+
+/*
+ * Blur toggle control: when data-blur='false',
+ * optical backdrop blur is disabled with zero GPU overhead.
+ */
+:root[data-blur='false'],
+:root[data-blur='false'] *,
+body[data-blur='false'],
+body[data-blur='false'] * {
+  --glass-blur: none !important;
+}
+
+/*
+ * Shadows toggle control: when data-shadows='false',
+ * drop shadows are replaced with clean hairline borders.
+ */
+:root[data-shadows='false'],
+body[data-shadows='false'] {
+  --shadow-pane: inset 0 1px 0 0 var(--wash-2), 0 0 0 1px var(--glass-edge);
+  --shadow-flyout: inset 0 1px 0 0 var(--wash-2), 0 0 0 1px var(--line-3);
+  --shadow-capsule: inset 0 1px 0 0 var(--wash-2), 0 0 0 1px var(--wash-2);
+}
+
+/*
+ * Honour the OS preference. Every non-essential animation in the app is a CSS
+ * transition or a motion spring that reads these values, so this one block
+ * turns the whole interface off without touching a component.
+ */
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --dur-fast: 1ms;
+    --dur-base: 1ms;
+    --dur-slow: 1ms;
+    --dur-slower: 1ms;
+  }
+}
+
+:root[data-reduce-motion='true'] {
+  --dur-fast: 1ms;
+  --dur-base: 1ms;
+  --dur-slow: 1ms;
+  --dur-slower: 1ms;
+}

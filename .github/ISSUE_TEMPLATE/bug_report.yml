@@ -1,0 +1,52 @@
+name: Bug Report
+description: Report a crash, layout glitch, terminal issue, or unexpected behavior in Pano
+title: "[Bug]: "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: Thank you for reporting an issue! Please fill out the details below so we can reproduce it.
+  - type: textarea
+    id: description
+    attributes:
+      label: Describe the bug
+      description: Clear and concise summary of what went wrong.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      description: Exact steps to trigger the behavior.
+      placeholder: |
+        1. Open Pano
+        2. Press Ctrl+K -> ...
+        3. Observe ...
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected behavior
+      description: What you expected to happen instead.
+    validations:
+      required: true
+  - type: input
+    id: pano-version
+    attributes:
+      label: Pano version
+      placeholder: "e.g. 0.1.8 or main"
+    validations:
+      required: true
+  - type: input
+    id: os-version
+    attributes:
+      label: Windows version / build
+      placeholder: "e.g. Windows 11 24H2 or Windows 10 22H2"
+    validations:
+      required: true
+  - type: textarea
+    id: context
+    attributes:
+      label: Additional context / logs
+      description: Screenshots, shell used (`pwsh`, `powershell`, `cmd`, `wsl`), or console output.

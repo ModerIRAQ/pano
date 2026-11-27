@@ -1,0 +1,234 @@
+@import './tokens.css';
+@import '@xterm/xterm/css/xterm.css';
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html,
+body,
+#root {
+  height: 100%;
+  margin: 0;
+  padding: 0;
+  overflow: hidden;
+  background: transparent;
+}
+
+body {
+  font-family: 'Segoe UI Variable Text', 'Segoe UI', system-ui, -apple-system, sans-serif;
+  font-size: calc(13px * var(--ui-scale));
+  color: var(--text-2);
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+  /* A frameless window must never show a text caret or a selection highlight
+     on chrome; the terminal opts back in. */
+  user-select: none;
+  cursor: default;
+}
+
+button {
+  font: inherit;
+  color: inherit;
+  border: 0;
+  background: none;
+  padding: 0;
+  cursor: pointer;
+}
+
+input,
+textarea {
+  font: inherit;
+  color: inherit;
+  border: 0;
+  background: none;
+  outline: none;
+}
+
+::selection {
+  background: var(--accent-wash);
+}
+
+/* ---- scrollbars: overlay only, so opening a flyout never shifts content --- */
+::-webkit-scrollbar {
+  width: 10px;
+  height: 10px;
+}
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+::-webkit-scrollbar-thumb {
+  background: var(--wash-2);
+  border: 3px solid transparent;
+  border-radius: 999px;
+  background-clip: content-box;
+  transition: background var(--dur-fast) var(--ease-out-expo);
+}
+::-webkit-scrollbar-thumb:hover {
+  background: rgb(255 255 255 / 0.28);
+  background-clip: content-box;
+}
+
+/* ===========================================================================
+   Glass primitive.
+   Every panel in the app is this: a coloured translucent fill, a hairline
+   border, and a 1px inner top highlight that reads as a light source above
+   the surface. No `backdrop-filter` — see the glass note in tokens.css.
+   =========================================================================== */
+
+.glass {
+  position: relative;
+  background: var(--surface-glass);
+  border-radius: var(--pane-radius);
+  box-shadow: var(--shadow-pane);
+}
+
+/*
+ * `::before` draws the inner highlight and border. It is a separate layer so
+ * the edge can be a masked gradient — catching more light at the top than the
+ * bottom — which a `border` or a `box-shadow` ring, both flat, cannot do.
+ */
+.glass::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  padding: 1px;
+  background: linear-gradient(
+    180deg,
+    var(--wash-2),
+    var(--wash-0) 40%,
+    rgb(255 255 255 / 0) 70%
+  );
+  -webkit-mask:
+    linear-gradient(#000 0 0) content-box,
+    linear-gradient(#000 0 0);
+  -webkit-mask-composite: xor;
+  mask-composite: exclude;
+  pointer-events: none;
+  z-index: 2;
+}
+
+/* ---- buttons ------------------------------------------------------------ */
+
+.icon-btn {
+  display: inline-grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  border-radius: 10px;
+  color: var(--text-3);
+  transition:
+    background var(--dur-fast) var(--ease-out-expo),
+    color var(--dur-fast) var(--ease-out-expo),
+    transform var(--dur-fast) var(--ease-out-expo);
+}
+
+/* Lucide glyphs sit optically centred: svg's inline baseline would sink them. */
+.icon-btn svg,
+.pane-action svg {
+  display: block;
+}
+
+.icon-btn:hover {
+  background: var(--wash-1);
+  color: var(--text-1);
+}
+
+.icon-btn:active {
+  transform: scale(0.92);
+}
+
+.icon-btn:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+/* ---- text fields -------------------------------------------------------- */
+
+.field {
+  width: 100%;
+  padding: 7px 11px;
+  border-radius: 9px;
+  background: var(--wash-1);
+  color: var(--text-1);
+  font-size: 13px;
+  transition:
+    background var(--dur-fast) var(--ease-out-expo),
+    box-shadow var(--dur-fast) var(--ease-out-expo);
+  user-select: text;
+  cursor: text;
+}
+
+.field::placeholder {
+  color: var(--text-4);
+}
+
+.field:focus {
+  background: var(--wash-2);
+  box-shadow: 0 0 0 2px var(--accent-glow);
+}
+
+/* ---- scroll shadows ----------------------------------------------------- */
+.scroll-fade {
+  overflow-y: auto;
+  mask-image: linear-gradient(180deg, transparent 0, #000 10px, #000 calc(100% - 10px), transparent 100%);
+}
+
+/* ---- shared keyframes --------------------------------------------------- */
+
+@keyframes pano-shimmer {
+  0% {
+    transform: translateX(-100%);
+  }
+  100% {
+    transform: translateX(200%);
+  }
+}
+
+@keyframes pano-pulse {
+  0%,
+  100% {
+    opacity: 1;
+    transform: scale(1);
+  }
+  50% {
+    opacity: 0.45;
+    transform: scale(0.82);
+  }
+}
+
+@keyframes pano-caret {
+  0%,
+  45% {
+    opacity: 1;
+  }
+  50%,
+  100% {
+    opacity: 0;
+  }
+}
+
+@keyframes pano-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.pane-enter {
+  animation: pane-enter var(--dur-slow) var(--ease-out-expo) both;
+}
+
+@keyframes pane-enter {
+  from {
+    opacity: 0;
+    transform: scale(0.94);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+

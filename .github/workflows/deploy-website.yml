@@ -1,0 +1,55 @@
+name: Deploy Website
+
+on:
+  push:
+    branches: [ main, master ]
+    paths:
+      - 'website/**'
+      - '.github/workflows/deploy-website.yml'
+  workflow_dispatch:
+
+concurrency:
+  group: deploy-website-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  deploy-website:
+    name: Deploy Website to VPS
+    runs-on: ubuntu-latest
+    if: github.repository == 'ModerIRAQ/pano'
+    env:
+      HAS_VPS_DEPLOY: ${{ secrets.VPS_DEPLOY_KEY != '' && secrets.VPS_HOST != '' && secrets.VPS_USER != '' && secrets.VPS_DEST != '' }}
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Ensure OpenSSH client
+        if: env.HAS_VPS_DEPLOY == 'true'
+        run: command -v scp >/dev/null 2>&1 || (sudo apt-get update -y && sudo apt-get install -y openssh-client)
+        shell: bash
+
+      - name: Deploy Website Files
+        if: env.HAS_VPS_DEPLOY == 'true'
+        env:
+          DEPLOY_KEY: ${{ secrets.VPS_DEPLOY_KEY }}
+          VPS_HOST: ${{ secrets.VPS_HOST }}
+          VPS_USER: ${{ secrets.VPS_USER }}
+          DEST_WEB: ${{ secrets.VPS_DEST }}
+        run: |
+          set -euo pipefail
+          printf '%s\n' "$DEPLOY_KEY" > "$RUNNER_TEMP/deploy_key"
+          chmod 600 "$RUNNER_TEMP/deploy_key"
+          mkdir -p "$HOME/.ssh"
+          ssh-keyscan -H "$VPS_HOST" >> "$HOME/.ssh/known_hosts" 2>/dev/null || true
+
+          echo "Deploying Electron Pano website to $DEST_WEB (preserving /download/)..."
+          scp -i "$RUNNER_TEMP/deploy_key" -o StrictHostKeyChecking=yes -o IdentitiesOnly=yes -r \
+            website/* "$VPS_USER@$VPS_HOST:$DEST_WEB/"
+
+          echo "Verifying website deployment..."
+          ssh -i "$RUNNER_TEMP/deploy_key" -o StrictHostKeyChecking=yes -o IdentitiesOnly=yes \
+            "$VPS_USER@$VPS_HOST" "ls -la '$DEST_WEB'"
+
+          echo "Website deployment successful!"
+          echo "Website -> https://pano.iqtp.top/"

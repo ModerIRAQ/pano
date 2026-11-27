@@ -1,0 +1,1676 @@
+/* ===========================================================================
+   Settings window — command deck.
+
+   One glass card, a nav rail, one scrolling column and a search field. The
+   classes are `stg-` prefixed and belong to this window alone; everything
+   colour-related reads the shared tokens, so the palette (currently
+   "aurora glass": periwinkle on cool graphite) and high contrast both follow
+   without a line changing here.
+   =========================================================================== */
+
+.stg-shell {
+  position: fixed;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  padding: 10px;
+  background: transparent;
+}
+
+/* ---- the card ------------------------------------------------------------ */
+
+.stg-card {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  border-radius: 22px;
+  /* Token-driven so high contrast repaints it pure black like everything else. */
+  background: linear-gradient(180deg, var(--surface-glass-strong), var(--surface-flyout));
+  /*
+   * No outer drop shadow: on a transparent window margin it reads as a
+   * glitchy tint hugging the card rather than depth. The edge is carried by
+   * the hairline ring and the specular `::before` below — the only definition
+   * a premium surface needs.
+   */
+  box-shadow:
+    inset 0 1px 0 0 var(--wash-1),
+    0 0 0 1px var(--wash-2);
+}
+
+/* The specular edge: bright where the light is, fading down the sides. */
+.stg-card::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: 6;
+  border-radius: inherit;
+  padding: 1px;
+  background: linear-gradient(
+    180deg,
+    var(--wash-4),
+    var(--wash-1) 30%,
+    var(--wash-0) 65%,
+    var(--wash-2)
+  );
+  -webkit-mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
+  -webkit-mask-composite: xor;
+  mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
+  mask-composite: exclude;
+  pointer-events: none;
+}
+
+/* Film grain, same recipe as the panes. Large flat fields band on 8-bit panels. */
+.stg-card::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: 5;
+  border-radius: inherit;
+  opacity: 0.035;
+  mix-blend-mode: overlay;
+  pointer-events: none;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='140' height='140'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='140' height='140' filter='url(%23n)'/%3E%3C/svg%3E");
+}
+
+.stg-chrome {
+  position: relative;
+  z-index: 7;
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  height: 46px;
+  padding: 0 12px 0 20px;
+  -webkit-app-region: drag;
+}
+
+.stg-wordmark {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  font-size: 13px;
+  font-weight: 600;
+  letter-spacing: 0.2px;
+  color: var(--text-2);
+  pointer-events: none;
+}
+
+/* The brand: periwinkle meeting aurora teal — the palette in one 8px square. */
+.stg-wordmark-mark {
+  width: 8px;
+  height: 8px;
+  border-radius: 2.5px;
+  background: linear-gradient(135deg, var(--accent), var(--accent-2));
+  box-shadow: 0 0 12px var(--accent-glow);
+}
+
+.stg-close {
+  -webkit-app-region: no-drag;
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 8px;
+  color: var(--text-4);
+  transition:
+    background var(--dur-fast) var(--ease-out-expo),
+    color var(--dur-fast) var(--ease-out-expo);
+}
+
+.stg-close:hover {
+  background: var(--wash-1);
+  color: var(--text-1);
+}
+
+.stg-main {
+  position: relative;
+  z-index: 1;
+  flex: 1 1 auto;
+  min-height: 0;
+  display: grid;
+  /* The nav gives width back when the dialog is fitted to a small app window;
+     at the design size the clamp lands on the same 216px as before. */
+  grid-template-columns: clamp(184px, 31%, 216px) minmax(0, 1fr);
+  gap: 10px;
+  padding: 0 12px 12px;
+}
+
+/* ---- nav ----------------------------------------------------------------- */
+
+.stg-nav {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  padding: 10px 8px 8px;
+  border-radius: 16px;
+  background: rgb(255 255 255 / 0.028);
+  box-shadow: inset 0 0 0 1px var(--wash-1);
+}
+
+.stg-nav-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.stg-nav-item {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  padding: 8px 10px 8px 12px;
+  border-radius: 10px;
+  font-size: 13px;
+  color: var(--text-3);
+  text-align: left;
+  transition:
+    background var(--dur-fast) var(--ease-out-expo),
+    color var(--dur-fast) var(--ease-out-expo);
+}
+
+.stg-nav-item:hover {
+  background: var(--wash-1);
+  color: var(--text-1);
+}
+
+.stg-nav-item.is-active {
+  color: var(--text-1);
+}
+
+/*
+ * Shared elements that slide between items (motion `layoutId`, see Settings.tsx):
+ * the nav reads as one object moving, not a repaint.
+ */
+.stg-nav-pill {
+  position: absolute;
+  inset: 0;
+  border-radius: 10px;
+  background: var(--accent-wash);
+  box-shadow: inset 0 0 0 1px rgb(124 140 255 / 0.2);
+}
+
+.stg-nav-bar {
+  position: absolute;
+  left: 4px;
+  top: 9px;
+  bottom: 9px;
+  width: 3px;
+  border-radius: 99px;
+  background: var(--accent);
+  box-shadow: 0 0 8px var(--accent-glow);
+}
+
+.stg-nav-icon {
+  position: relative;
+  z-index: 1;
+  display: grid;
+  place-items: center;
+  width: 18px;
+  opacity: 0.9;
+}
+
+.stg-nav-label {
+  position: relative;
+  z-index: 1;
+}
+
+.stg-nav-footer {
+  margin-top: 8px;
+  padding: 8px 4px 2px;
+  border-top: 1px solid var(--line-1);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+.stg-version {
+  font-size: 11px;
+  font-family: var(--font-mono, monospace);
+  color: var(--text-5);
+  white-space: nowrap;
+  user-select: none;
+}
+
+.stg-nav-check-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 8px;
+  border-radius: 6px;
+  border: 1px solid var(--line-1);
+  background: var(--wash-1);
+  color: var(--text-3);
+  font-size: 10.5px;
+  font-weight: 550;
+  cursor: pointer;
+  white-space: nowrap;
+  outline: none;
+  transition:
+    background var(--dur-fast) ease,
+    border-color var(--dur-fast) ease,
+    color var(--dur-fast) ease,
+    box-shadow var(--dur-fast) ease;
+}
+
+.stg-nav-check-btn:hover:not(:disabled) {
+  background: var(--wash-2);
+  border-color: var(--line-2);
+  color: var(--text-1);
+}
+
+.stg-nav-check-btn:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 1px;
+}
+
+.stg-nav-check-btn:disabled {
+  opacity: 0.75;
+  cursor: wait;
+}
+
+.stg-nav-check-btn.is-available {
+  background: var(--accent-wash);
+  border-color: var(--accent);
+  color: var(--accent);
+  box-shadow: 0 0 10px -2px var(--accent-glow);
+}
+
+.stg-spin {
+  animation: pano-spin 0.8s linear infinite;
+}
+
+/* ---- content column ------------------------------------------------------ */
+
+.stg-content {
+  position: relative;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 0 8px 28px 2px;
+}
+
+.stg-search-wrap {
+  position: sticky;
+  top: 0;
+  z-index: 3;
+  padding: 12px 6px 14px 0;
+  /* Token-driven, fading to transparent (premultiplied, so no grey dip), so it
+     reads as part of the card and high contrast keeps it black. */
+  background: linear-gradient(
+    180deg,
+    var(--surface-glass-strong) 0%,
+    var(--surface-glass-strong) 62%,
+    transparent 100%
+  );
+}
+
+.stg-search {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  height: 40px;
+  padding: 0 12px;
+  border-radius: 12px;
+  background: rgb(6 8 16 / 0.5);
+  box-shadow: inset 0 0 0 1px var(--wash-1);
+  color: var(--text-4);
+  transition: box-shadow var(--dur-base) var(--ease-out-expo);
+}
+
+.stg-search:focus-within,
+.stg-search.is-searching {
+  box-shadow:
+    inset 0 0 0 1px rgb(124 140 255 / 0.45),
+    0 0 0 4px var(--accent-wash);
+  color: var(--text-2);
+}
+
+.stg-search-input {
+  flex: 1 1 auto;
+  min-width: 0;
+  background: none;
+  border: 0;
+  outline: 0;
+  font-size: 13px;
+  color: var(--text-1);
+}
+
+.stg-search-input::placeholder {
+  color: var(--text-5);
+}
+
+.stg-search-clear {
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  border-radius: 6px;
+  color: var(--text-4);
+}
+
+.stg-search-clear:hover {
+  background: var(--wash-1);
+  color: var(--text-1);
+}
+
+.stg-kbd {
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  padding: 2px 6px;
+  border-radius: 6px;
+  background: var(--wash-1);
+  box-shadow: inset 0 0 0 1px var(--wash-2);
+  color: var(--text-4);
+}
+
+/* ---- groups and panels --------------------------------------------------- */
+
+.stg-group {
+  scroll-margin-top: 72px;
+}
+
+.stg-group + .stg-group {
+  margin-top: 20px;
+}
+
+.stg-panel {
+  position: relative;
+  border-radius: 18px;
+  background: var(--wash-0);
+  box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.055);
+  overflow: hidden;
+  scroll-margin-top: 72px;
+}
+
+.stg-panel + .stg-panel {
+  margin-top: 12px;
+}
+
+.stg-panel-head {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 13px 16px 11px;
+}
+
+.stg-panel-icon {
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  border-radius: 8px;
+  background: var(--accent-wash);
+  color: var(--accent-bright);
+  box-shadow: inset 0 0 0 1px rgb(124 140 255 / 0.18);
+}
+
+.stg-panel-title {
+  font-size: 13.5px;
+  font-weight: 650;
+  letter-spacing: 0.2px;
+  color: var(--text-1);
+}
+
+.stg-panel-desc {
+  font-size: 11.5px;
+  color: var(--text-5);
+}
+
+.stg-panel-body {
+  padding: 0 16px 8px;
+}
+
+.stg-entry {
+  padding: 12px 10px;
+  margin: 0 -10px;
+  border-radius: 12px;
+  transition: background var(--dur-fast) var(--ease-out-expo);
+}
+
+/* Rows answer the pointer: a tint, not a lift — this is a form, not a shelf. */
+.stg-entry:hover {
+  background: var(--popover-tint-hover);
+}
+
+.stg-entry + .stg-entry {
+  border-top: 1px solid var(--line-1);
+}
+
+.stg-sub {
+  padding: 16px 0 2px;
+  font-size: 10.5px;
+  font-weight: 650;
+  letter-spacing: 0.8px;
+  text-transform: uppercase;
+  color: var(--text-5);
+}
+
+/* One-shot highlight when a search result jumps to a block. */
+.stg-panel.is-pulsed {
+  animation: stg-pulse 1.4s var(--ease-out-expo);
+}
+
+@keyframes stg-pulse {
+  0% {
+    box-shadow: inset 0 0 0 1.5px rgb(124 140 255 / 0.75), 0 0 0 0 var(--accent-glow);
+  }
+  70% {
+    box-shadow: inset 0 0 0 1px rgb(124 140 255 / 0.3), 0 0 0 12px rgb(124 140 255 / 0);
+  }
+  100% {
+    box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.055), 0 0 0 0 rgb(124 140 255 / 0);
+  }
+}
+
+/* ---- rows ---------------------------------------------------------------- */
+
+.stg-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 18px;
+}
+
+.stg-row-text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.stg-row-title {
+  font-size: 13px;
+  color: var(--text-2);
+}
+
+.stg-row-desc {
+  font-size: 11.5px;
+  line-height: 1.5;
+  color: var(--text-5);
+}
+
+.stg-row-control {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+/*
+ * The per-row reset chip (controls.tsx ResetChip). It exists only while the
+ * value differs from factory, so a pristine settings window shows none.
+ */
+.stg-reset {
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  border: 1px solid var(--line-2);
+  border-radius: 7px;
+  background: transparent;
+  color: var(--text-4);
+  cursor: pointer;
+  transition:
+    color var(--dur-fast) var(--ease-out-expo),
+    background var(--dur-fast) var(--ease-out-expo),
+    border-color var(--dur-fast) var(--ease-out-expo);
+}
+
+.stg-reset:hover {
+  color: var(--text-1);
+  background: var(--popover-tint-hover);
+  border-color: var(--line-3);
+}
+
+.stg-reset:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+
+/*
+ * App-theme picker: three miniature rooms. A theme is a visual decision, so
+ * the control is the thing itself at 86×52 — wash, base, accent dot, two
+ * hairlines of content.
+ */
+.stg-appthemes {
+  display: flex;
+  gap: 10px;
+}
+
+.stg-apptheme {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 6px;
+  border: 1px solid var(--line-2);
+  border-radius: 12px;
+  background: transparent;
+  cursor: pointer;
+  transition:
+    border-color var(--dur-fast) var(--ease-out-expo),
+    background var(--dur-fast) var(--ease-out-expo);
+}
+
+.stg-apptheme:hover {
+  background: var(--popover-tint-hover);
+}
+
+.stg-apptheme.is-selected {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 1px var(--accent);
+}
+
+.stg-apptheme:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+
+.stg-apptheme-preview {
+  position: relative;
+  display: block;
+  width: 86px;
+  height: 52px;
+  border-radius: 8px;
+  overflow: hidden;
+  box-shadow: inset 0 0 0 1px var(--wash-1);
+}
+
+.stg-apptheme-dot {
+  position: absolute;
+  top: 8px;
+  left: 8px;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+}
+
+.stg-apptheme-line {
+  position: absolute;
+  top: 24px;
+  left: 8px;
+  right: 22px;
+  height: 4px;
+  border-radius: 2px;
+  background: var(--wash-3);
+}
+
+.stg-apptheme-line.is-short {
+  top: 34px;
+  right: 40px;
+  background: var(--wash-2);
+}
+
+.stg-apptheme-name {
+  padding: 0 2px 2px;
+  font-size: 11px;
+  text-align: left;
+  color: var(--text-3);
+}
+
+.stg-field-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 4px 0;
+}
+
+.stg-field-control {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.stg-inline-action {
+  align-self: flex-start;
+  padding: 5px 10px;
+  font-size: 12px;
+}
+
+.stg-status {
+  font-size: 11.5px;
+  color: var(--text-4);
+}
+
+.stg-warn {
+  margin: 8px 0 4px;
+  padding: 9px 12px;
+  border-radius: 10px;
+  border: 1px solid rgb(244 63 94 / 0.35);
+  background: var(--danger-wash);
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--danger-bright);
+}
+
+.stg-empty {
+  padding: 26px 10px;
+  text-align: center;
+  font-size: 12.5px;
+  color: var(--text-4);
+}
+
+.stg-note {
+  margin: 0;
+  font-size: 11px;
+  color: var(--text-5);
+}
+
+.stg-muted {
+  font-size: 12px;
+  color: var(--text-5);
+}
+
+.stg-check-now {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.stg-hint-row {
+  display: flex;
+  gap: 20px;
+  flex-wrap: wrap;
+}
+
+.stg-hint {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 11.5px;
+  color: var(--text-5);
+}
+
+.stg-hint .stg-kbd {
+  margin: 0 1px;
+}
+
+/* ---- switch -------------------------------------------------------------- */
+
+.stg-switch {
+  position: relative;
+  width: 42px;
+  height: 24px;
+  border-radius: 999px;
+  background: var(--wash-1);
+  box-shadow: inset 0 0 0 1px var(--wash-2);
+  cursor: pointer;
+  transition:
+    background var(--dur-base) var(--ease-out-expo),
+    box-shadow var(--dur-base) var(--ease-out-expo);
+}
+
+.stg-switch.is-on {
+  background: linear-gradient(180deg, var(--accent-bright), var(--accent));
+  box-shadow:
+    inset 0 0 0 1px var(--wash-2),
+    0 2px 12px -2px var(--accent-glow);
+}
+
+.stg-switch:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+
+.stg-switch.is-disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+.stg-switch-knob {
+  position: absolute;
+  top: 3px;
+  left: 0;
+  width: 18px;
+  height: 18px;
+  border-radius: 999px;
+  background: #fff;
+  box-shadow: 0 1px 3px rgb(0 0 0 / 0.45);
+}
+
+/* ---- slider -------------------------------------------------------------- */
+
+.stg-slider {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 2px 0;
+}
+
+.stg-slider-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.stg-slider-value {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  color: var(--accent-bright);
+  background: var(--accent-wash);
+  padding: 3px 7px;
+  border-radius: 6px;
+}
+
+.stg-slider input[type='range'] {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 100%;
+  height: 4px;
+  border-radius: 999px;
+  background: linear-gradient(
+    90deg,
+    var(--accent) 0 var(--fill),
+    var(--wash-2) var(--fill) 100%
+  );
+  cursor: pointer;
+}
+
+.stg-slider input[type='range']::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 15px;
+  height: 15px;
+  border-radius: 999px;
+  background: #fff;
+  box-shadow: 0 2px 6px rgb(0 0 0 / 0.45);
+  transition:
+    transform var(--dur-fast) var(--ease-spring),
+    box-shadow var(--dur-fast) var(--ease-out-expo);
+}
+
+.stg-slider input[type='range']:hover::-webkit-slider-thumb {
+  transform: scale(1.18);
+}
+
+.stg-slider input[type='range']:active::-webkit-slider-thumb {
+  transform: scale(1.05);
+  box-shadow: 0 0 0 6px var(--accent-glow);
+}
+
+.stg-slider input[type='range']:focus-visible::-webkit-slider-thumb {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+
+/* ---- stepper ------------------------------------------------------------- */
+
+.stg-stepper {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  padding: 3px;
+  border-radius: 10px;
+  background: var(--wash-1);
+  box-shadow: inset 0 0 0 1px var(--wash-1);
+}
+
+.stg-step-btn {
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  border-radius: 8px;
+  font-size: 14px;
+  color: var(--text-3);
+  transition:
+    background var(--dur-fast) var(--ease-out-expo),
+    color var(--dur-fast) var(--ease-out-expo),
+    transform var(--dur-fast) var(--ease-out-expo);
+}
+
+.stg-step-btn:active:not(:disabled) {
+  transform: scale(0.88);
+}
+
+.stg-step-btn:hover:not(:disabled) {
+  background: var(--wash-2);
+  color: var(--text-1);
+}
+
+.stg-step-btn:disabled {
+  opacity: 0.35;
+}
+
+.stg-step-value {
+  min-width: 26px;
+  text-align: center;
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+  color: var(--text-1);
+}
+
+/* ---- segmented ----------------------------------------------------------- */
+
+.stg-segmented {
+  position: relative;
+  display: flex;
+  gap: 2px;
+  padding: 3px;
+  border-radius: 11px;
+  background: var(--wash-1);
+  box-shadow: inset 0 0 0 1px var(--wash-1);
+}
+
+.stg-segment {
+  position: relative;
+  padding: 5px 12px;
+  border-radius: 8px;
+  font-size: 12px;
+  color: var(--text-3);
+  transition:
+    color var(--dur-fast) var(--ease-out-expo),
+    transform var(--dur-fast) var(--ease-out-expo);
+}
+
+.stg-segment:active {
+  transform: scale(0.97);
+}
+
+.stg-segment:hover {
+  color: var(--text-1);
+}
+
+.stg-segment.is-active {
+  color: var(--text-1);
+}
+
+.stg-segment-fill {
+  position: absolute;
+  inset: 0;
+  border-radius: 8px;
+  background: var(--wash-2);
+  box-shadow:
+    inset 0 0 0 1px var(--wash-2),
+    0 2px 8px -2px rgb(0 0 0 / 0.4);
+}
+
+.stg-segment-label {
+  position: relative;
+  z-index: 1;
+}
+
+/* ---- select -------------------------------------------------------------- */
+
+.stg-select-wrap {
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+
+.stg-select-wrap select {
+  appearance: none;
+  padding-right: 30px;
+  cursor: pointer;
+}
+
+.stg-select-wrap select option {
+  background: var(--surface-2);
+  color: var(--text-1);
+}
+
+.stg-select-wrap svg {
+  position: absolute;
+  right: 11px;
+  color: var(--text-4);
+  pointer-events: none;
+}
+
+.stg-textarea {
+  min-height: 78px;
+  resize: vertical;
+  font-family: var(--font-mono);
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+/* ---- media (wallpaper) --------------------------------------------------- */
+
+.stg-wallpaper-section {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  width: 100%;
+}
+
+.stg-wallpaper-gallery {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(110px, 1fr));
+  gap: 10px;
+}
+
+.stg-wallpaper-card {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  border-radius: 12px;
+  overflow: hidden;
+  background: var(--surface-2);
+  border: 1px solid var(--line-2);
+  cursor: pointer;
+  text-align: left;
+  padding: 0;
+  color: inherit;
+  transition:
+    transform var(--dur-fast) var(--ease-out-expo),
+    border-color var(--dur-fast) var(--ease-out-expo),
+    box-shadow var(--dur-fast) var(--ease-out-expo);
+}
+
+.stg-wallpaper-card:hover {
+  transform: translateY(-2px);
+  border-color: var(--line-3);
+  box-shadow: 0 4px 14px -4px rgb(0 0 0 / 0.4);
+}
+
+.stg-wallpaper-card.is-active {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 1px var(--accent), 0 0 16px -4px var(--accent-glow);
+}
+
+.stg-wallpaper-thumb {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  background-size: cover;
+  background-position: center;
+  background-color: var(--wash-1);
+}
+
+.stg-wallpaper-thumb.is-ambient {
+  background:
+    radial-gradient(40% 50% at 20% 30%, var(--ambient-1), transparent 70%),
+    radial-gradient(40% 50% at 80% 20%, var(--ambient-2), transparent 70%),
+    radial-gradient(50% 50% at 50% 80%, var(--ambient-3), transparent 70%),
+    var(--surface-1);
+}
+
+.stg-wallpaper-badge {
+  position: absolute;
+  top: 5px;
+  right: 5px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: var(--accent);
+  color: #03050c;
+  box-shadow: 0 2px 6px rgb(0 0 0 / 0.5);
+}
+
+.stg-wallpaper-info {
+  display: flex;
+  flex-direction: column;
+  padding: 6px 8px 8px;
+  gap: 2px;
+}
+
+.stg-wallpaper-title {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--text-1);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.stg-wallpaper-tag {
+  font-size: 9.5px;
+  color: var(--text-4);
+  text-transform: capitalize;
+}
+
+.stg-media {
+  display: grid;
+  grid-template-columns: 160px minmax(0, 1fr);
+  gap: 14px;
+  padding: 4px 0;
+}
+
+.stg-media-preview {
+  display: grid;
+  place-items: center;
+  height: 116px;
+  border-radius: 12px;
+  background-color: var(--wash-0);
+  background-size: cover;
+  background-position: center;
+  box-shadow: inset 0 0 0 1px var(--line-2);
+  font-size: 11px;
+  color: var(--text-4);
+  overflow: hidden;
+}
+
+.stg-media-body {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+}
+
+.stg-media-actions {
+  display: flex;
+  gap: 8px;
+}
+
+/* ---- split editors (providers, tools) ------------------------------------ */
+
+.stg-tools {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.stg-split {
+  display: grid;
+  grid-template-columns: 210px minmax(0, 1fr);
+  gap: 14px;
+  padding: 2px 0 4px;
+}
+
+.stg-list {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  max-height: 430px;
+  padding: 6px;
+  border-radius: 13px;
+  background: rgb(0 0 0 / 0.18);
+  box-shadow: inset 0 0 0 1px var(--wash-0);
+}
+
+.stg-list-rows {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+}
+
+.stg-list-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  padding: 8px 9px;
+  border-radius: 9px;
+  font-size: 12.5px;
+  color: var(--text-3);
+  text-align: left;
+  transition:
+    background var(--dur-fast) var(--ease-out-expo),
+    color var(--dur-fast) var(--ease-out-expo);
+}
+
+.stg-list-row:hover {
+  background: var(--wash-1);
+  color: var(--text-1);
+}
+
+.stg-list-row.is-selected {
+  background: var(--wash-1);
+  color: var(--text-1);
+  box-shadow: inset 0 0 0 1px var(--line-2);
+}
+
+.stg-list-dot {
+  flex: 0 0 auto;
+  width: 6px;
+  height: 6px;
+  border-radius: 999px;
+  background: var(--text-5);
+}
+
+.stg-list-dot.is-on {
+  background: var(--accent);
+  box-shadow: 0 0 6px var(--accent-glow);
+}
+
+.stg-list-name {
+  flex: 1 1 auto;
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.stg-list-badge {
+  font-size: 10px;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: var(--wash-2);
+  color: var(--text-4);
+}
+
+.stg-list-foot {
+  display: flex;
+  gap: 4px;
+  padding-top: 6px;
+  margin-top: 6px;
+  border-top: 1px solid var(--line-1);
+}
+
+.stg-editor {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-height: 0;
+  max-height: 430px;
+  overflow-y: auto;
+  padding-right: 8px;
+}
+
+.stg-editor-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+/* ---- model picker -------------------------------------------------------- */
+
+.stg-model {
+  position: relative;
+}
+
+.stg-model-trigger {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  width: 100%;
+  padding: 8px 11px;
+  border-radius: 10px;
+  background: var(--wash-1);
+  font-size: 12.5px;
+  color: var(--text-1);
+  text-align: left;
+  transition: background var(--dur-fast) var(--ease-out-expo);
+}
+
+.stg-model-trigger:hover {
+  background: var(--wash-2);
+}
+
+.stg-model-trigger span {
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.stg-model-menu {
+  position: absolute;
+  z-index: 20;
+  top: calc(100% + 6px);
+  left: 0;
+  right: 0;
+  padding: 8px;
+  border-radius: 14px;
+  background: rgb(16 20 38 / 0.97);
+  box-shadow: var(--shadow-flyout);
+  transform-origin: top center;
+}
+
+.stg-model-count {
+  padding: 6px 2px 4px;
+  font-size: 11px;
+  color: var(--text-4);
+}
+
+.stg-model-count.is-error {
+  color: var(--danger);
+}
+
+.stg-model-list {
+  max-height: 260px;
+  overflow-y: auto;
+}
+
+.stg-model-item {
+  display: block;
+  width: 100%;
+  padding: 7px 9px;
+  border-radius: 8px;
+  font-size: 12px;
+  color: var(--text-2);
+  text-align: left;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  transition: background var(--dur-fast) var(--ease-out-expo);
+}
+
+.stg-model-item:hover {
+  background: var(--wash-1);
+}
+
+.stg-model-item.is-selected {
+  background: var(--accent-wash);
+  color: var(--accent-bright);
+}
+
+/* ---- terminal theme picker ----------------------------------------------- */
+
+.stg-theme-block {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 2px 0;
+}
+
+.stg-swatches {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.stg-swatch {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 8px;
+  border-radius: 12px;
+  background: var(--wash-0);
+  box-shadow: inset 0 0 0 1px var(--wash-1);
+  text-align: left;
+  transition:
+    transform var(--dur-fast) var(--ease-out-expo),
+    box-shadow var(--dur-fast) var(--ease-out-expo),
+    background var(--dur-fast) var(--ease-out-expo);
+}
+
+.stg-swatch:hover {
+  transform: translateY(-1px);
+  background: var(--wash-1);
+}
+
+.stg-swatch:active {
+  transform: translateY(0) scale(0.985);
+}
+
+.stg-swatch.is-selected {
+  box-shadow:
+    inset 0 0 0 2px var(--accent),
+    0 8px 20px -8px var(--accent-glow);
+}
+
+.stg-swatch-screen {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 4px;
+  height: 56px;
+  padding: 8px;
+  border-radius: 8px;
+}
+
+.stg-swatch-prompt {
+  width: 34%;
+  height: 5px;
+  border-radius: 2px;
+  opacity: 0.9;
+}
+
+.stg-swatch-line {
+  width: 78%;
+  height: 4px;
+  border-radius: 2px;
+  opacity: 0.55;
+}
+
+.stg-swatch-line.is-short {
+  width: 52%;
+}
+
+.stg-swatch-name {
+  padding-left: 2px;
+  font-size: 11.5px;
+  color: var(--text-3);
+}
+
+.stg-terminal-preview {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 14px 16px;
+  border-radius: 12px;
+  line-height: 1.5;
+  overflow: hidden;
+  box-shadow: inset 0 0 0 1px var(--wash-1);
+}
+
+/* ---- ghost pane (appearance preview) ------------------------------------- */
+
+.stg-ghost {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  align-items: flex-start;
+  padding: 4px 0 2px;
+}
+
+.stg-ghost-pane {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  width: 190px;
+  padding: 12px;
+  background: var(--glass-tint-strong);
+  box-shadow: var(--shadow-pane);
+  transition: border-radius var(--dur-fast) linear;
+}
+
+.stg-ghost-head {
+  height: 14px;
+  border-radius: 5px;
+  background: var(--wash-2);
+}
+
+.stg-ghost-line {
+  height: 6px;
+  border-radius: 3px;
+  background: var(--wash-2);
+}
+
+.stg-ghost-line.is-accent {
+  background: var(--accent);
+  opacity: 0.8;
+}
+
+.stg-ghost-caption {
+  font-size: 10.5px;
+  color: var(--text-5);
+}
+
+/* ---- search results ------------------------------------------------------ */
+
+.stg-results {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 4px 6px 0 0;
+}
+
+.stg-result {
+  display: grid;
+  grid-template-columns: 88px minmax(0, 1fr);
+  gap: 12px;
+  align-items: start;
+  padding: 12px 12px 12px 10px;
+  border-radius: 14px;
+  background: var(--wash-0);
+  box-shadow: inset 0 0 0 1px var(--wash-1);
+}
+
+.stg-result-badge {
+  justify-self: start;
+  font-size: 10px;
+  font-weight: 650;
+  letter-spacing: 0.6px;
+  text-transform: uppercase;
+  color: var(--accent-bright);
+  background: var(--accent-wash);
+  padding: 3px 8px;
+  border-radius: 999px;
+}
+
+.stg-result-render {
+  min-width: 0;
+}
+
+/* Rows and sliders render flush inside a result card. */
+.stg-result-render .stg-slider,
+.stg-result-render .stg-field-stack {
+  padding: 0;
+}
+
+.stg-result-jump {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  text-align: left;
+  min-width: 0;
+}
+
+.stg-result-go {
+  margin-top: 2px;
+  font-size: 11px;
+  color: var(--accent-bright);
+}
+
+/* ---- reduced motion ------------------------------------------------------ */
+
+@media (prefers-reduced-motion: reduce) {
+  .stg-panel.is-pulsed {
+    animation: none;
+  }
+}
+
+:root[data-reduce-motion='true'] .stg-panel.is-pulsed {
+  animation: none;
+}
+
+/* The same ring as the shell: the settings window is a different document,
+   so the audit block in components.css does not reach it. */
+.stg-nav-item:focus-visible,
+.stg-segment:focus-visible,
+.stg-swatch:focus-visible,
+.stg-result-jump:focus-visible,
+.stg-close:focus-visible,
+.stg-media-actions .btn:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+
+/* ---- the help window ------------------------------------------------------
+ * A single scrolling card: the whole keyboard on one page, grouped the way a
+ * person thinks (global, panes, browser, tools, fixed). Same glass as the
+ * settings deck; no nav rail, because there is exactly one page.
+ */
+.help-shell {
+  height: 100vh;
+  display: grid;
+  place-items: center;
+  padding: 12px;
+  background: transparent;
+}
+
+.help-card {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  height: 100%;
+  border-radius: 18px;
+  overflow: hidden;
+  background-color: var(--surface-flyout);
+  box-shadow: var(--shadow-flyout);
+}
+
+.help-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 12px 10px 12px 16px;
+  border-bottom: 1px solid var(--line-1);
+  -webkit-app-region: drag;
+}
+
+.help-head-actions {
+  display: flex;
+  gap: 2px;
+  -webkit-app-region: no-drag;
+}
+
+.help-wordmark {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  font-weight: 650;
+  color: var(--text-1);
+}
+
+.help-wordmark svg {
+  color: var(--accent);
+}
+
+.help-scroll {
+  overflow-y: auto;
+  padding: 6px 16px 12px;
+}
+
+.help-section {
+  padding: 12px 0 4px;
+}
+
+.help-section h2 {
+  margin: 0 0 8px;
+  font-size: var(--fs-caps);
+  font-weight: 600;
+  letter-spacing: var(--track-caps);
+  text-transform: uppercase;
+  color: var(--text-5);
+}
+
+.help-section ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.help-section li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  padding: 6px 8px;
+  border-radius: 8px;
+  transition: background var(--dur-fast) var(--ease-out-expo);
+}
+
+.help-section li:hover {
+  background: var(--popover-tint-hover);
+}
+
+.help-label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: var(--fs-body);
+  color: var(--text-2);
+}
+
+.help-section kbd {
+  flex: 0 0 auto;
+  padding: 2px 8px;
+  border: 1px solid var(--line-2);
+  border-bottom-width: 2px;
+  border-radius: 6px;
+  background: var(--wash-1);
+  color: var(--text-2);
+  font-family: inherit;
+  font-size: 11px;
+  font-variant-numeric: var(--numeric);
+}
+
+.help-note {
+  margin: 8px 0 4px;
+  font-size: var(--fs-meta);
+  line-height: 1.5;
+  color: var(--text-5);
+}
+
+.help-foot {
+  padding: 10px 16px;
+  border-top: 1px solid var(--line-1);
+  font-size: var(--fs-meta);
+  color: var(--text-5);
+}
+
+/* ---- the chord recorder --------------------------------------------------- * "Press keys…" is the whole interaction: the chip turns into an invitation, the * window swallows the chord (capture phase, so it never fires the action it is * about to become), and a collision names the owner instead of silently * stealing the key. */
+.stg-keybind {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.stg-keybind-btn {
+  min-width: 96px;
+  padding: 5px 12px;
+  border: 1px solid var(--line-2);
+  border-radius: 8px;
+  background: var(--wash-1);
+  color: var(--text-2);
+  font: inherit;
+  font-size: 11.5px;
+  font-variant-numeric: var(--numeric);
+  cursor: pointer;
+  transition:
+    border-color var(--dur-fast) var(--ease-out-expo),
+    background var(--dur-fast) var(--ease-out-expo);
+}
+
+.stg-keybind-btn:hover {
+  background: var(--wash-2);
+  border-color: var(--line-3);
+}
+
+.stg-keybind-btn.is-recording {
+  border-color: var(--accent);
+  background: var(--accent-wash);
+  color: var(--text-1);
+  animation: stg-keybind-pulse 1.2s ease-in-out infinite;
+}
+
+@keyframes stg-keybind-pulse {
+  50% {
+    border-color: var(--line-3);
+  }
+}
+
+.stg-keybind-btn:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+
+.stg-keybind-conflict {
+  font-size: var(--fs-meta);
+  color: var(--danger-bright);
+  white-space: nowrap;
+}
+
+/* The keyboard section's closing block: the honest note plus the big reset. */
+.stg-reset-block {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 4px 0;
+  max-width: 560px;
+}
+
+.stg-reset-block p {
+  margin: 0;
+  font-size: var(--fs-body);
+  line-height: 1.55;
+  color: var(--text-3);
+}

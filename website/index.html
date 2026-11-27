@@ -1,0 +1,399 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="obsidian">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Pano — Terminal, browser, and AI agents, tiled into one canvas</title>
+<meta name="description" content="Pano is a high-performance Windows developer workspace: native ConPTY terminal multiplexing, isolated Chromium webviews, and built-in AI agents — tiled into one focused canvas." />
+<meta name="keywords" content="tiling window manager, windows terminal multiplexer, conpty, xterm.js, chromium webview, devin cli, ai coding agent, developer workspace, devtools, split screen desktop, electron app" />
+<meta name="author" content="ModerIRAQ" />
+<meta name="robots" content="index, follow, max-image-preview:large, max-snippet:-1, max-video-preview:-1" />
+<meta name="theme-color" content="#0c1017" />
+<link rel="canonical" href="https://pano.iqtp.top/" />
+
+<!-- Open Graph / Facebook -->
+<meta property="og:type" content="website" />
+<meta property="og:site_name" content="Pano" />
+<meta property="og:url" content="https://pano.iqtp.top/" />
+<meta property="og:title" content="Pano — Terminal, browser, and AI agents, tiled into one canvas" />
+<meta property="og:description" content="A Windows developer canvas: native ConPTY terminal multiplexer with xterm.js, isolated Chromium webviews, and built-in AI agents — arranged on one canvas." />
+<meta property="og:image" content="https://pano.iqtp.top/assets/og-preview.png" />
+<meta property="og:image:width" content="1200" />
+<meta property="og:image:height" content="630" />
+<meta property="og:image:alt" content="Pano Developer Workspace Interface" />
+<meta property="og:locale" content="en_US" />
+<meta property="og:locale:alternate" content="ar_AR" />
+
+<!-- Twitter / X -->
+<meta name="twitter:card" content="summary_large_image" />
+<meta name="twitter:title" content="Pano — Terminal, browser, and an AI agent, tiled into one canvas" />
+<meta name="twitter:description" content="Terminal, browser, and an autonomous AI agent — tiled into one canvas on Windows." />
+<meta name="twitter:image" content="https://pano.iqtp.top/assets/og-preview.png" />
+<meta name="twitter:creator" content="@ModerIRAQ" />
+
+<!-- Hreflang Alternates -->
+<link rel="alternate" hreflang="en" href="https://pano.iqtp.top/?lang=en" />
+<link rel="alternate" hreflang="ar" href="https://pano.iqtp.top/?lang=ar" />
+<link rel="alternate" hreflang="x-default" href="https://pano.iqtp.top/" />
+
+<!-- JSON-LD Structured Data -->
+<script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@graph": [
+    {
+      "@type": "SoftwareApplication",
+      "name": "Pano",
+      "operatingSystem": "Windows 10, Windows 11",
+      "applicationCategory": "DeveloperApplication",
+      "offers": {
+        "@type": "Offer",
+        "price": "0",
+        "priceCurrency": "USD"
+      },
+      "downloadUrl": "https://pano.iqtp.top/download/Pano-Setup.exe",
+      "softwareVersion": "0.1.0",
+      "description": "An AI-managed developer desktop workspace with native ConPTY terminal multiplexing, isolated Chromium browser panes, and an embedded autonomous AI agent.",
+      "author": {
+        "@type": "Person",
+        "name": "ModerIRAQ"
+      }
+    },
+    {
+      "@type": "WebSite",
+      "name": "Pano",
+      "url": "https://pano.iqtp.top/",
+      "inLanguage": ["en", "ar"]
+    }
+  ]
+}
+</script>
+
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600;700&family=Tajawal:wght@400;500;700;800&display=swap" rel="stylesheet" />
+<link rel="icon" href="assets/favicon.ico" sizes="any" />
+<link rel="apple-touch-icon" href="assets/favicon.ico" />
+<link rel="stylesheet" href="assets/css/styles.css?v=24" />
+</head>
+<body>
+
+<!-- ============ SVG Icon Sprites ============ -->
+<svg width="0" height="0" style="position:absolute" aria-hidden="true" focusable="false">
+  <symbol id="i-gear" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6Z"/><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1Z"/></symbol>
+  <symbol id="i-folder" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 8 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z"/></symbol>
+  <symbol id="i-folder-plus" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 8 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z"/><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M12 10v6"/><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M9 13h6"/></symbol>
+  <symbol id="i-terminal" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="m4 17 6-6-6-6"/><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M12 19h8"/></symbol>
+  <symbol id="i-globe" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10" fill="none" stroke="currentColor" stroke-width="2"/><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M12 2a14.5 14.5 0 0 0 0 20 14.5 14.5 0 0 0 0-20M2 12h20"/></symbol>
+  <symbol id="i-pin" viewBox="0 0 24 24"><path fill="currentColor" stroke="none" d="M16 3H8c-.6 0-1 .4-1 1v1c0 .6.4 1 1 1h1v5.6L7.3 14c-.2.3-.3.6-.3 1 0 .6.4 1 1 1h3v5c0 .6.4 1 1 1s1-.4 1-1v-5h3c.6 0 1-.4 1-1 0-.4-.1-.7-.3-1L15 11.6V6h1c.6 0 1-.4 1-1V4c0-.6-.4-1-1-1z"/></symbol>
+  <symbol id="i-send" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="m22 2-7 20-4-9-9-4Z"/><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M22 2 11 13"/></symbol>
+  <symbol id="i-mic" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z"/><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M19 10v2a7 7 0 0 1-14 0v-2"/><line x1="12" x2="12" y1="19" y2="22" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><line x1="8" x2="16" y1="22" y2="22" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></symbol>
+  <symbol id="i-min" viewBox="0 0 24 24"><path fill="currentColor" d="M20 14H4v2h16v-2Z"/></symbol>
+  <symbol id="i-max" viewBox="0 0 24 24"><rect width="16" height="16" x="4" y="4" fill="none" stroke="currentColor" stroke-width="2" rx="2"/></symbol>
+  <symbol id="i-close" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M18 6 6 18M6 6l12 12"/></symbol>
+  <symbol id="i-menu" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M4 7h16M4 12h16M4 17h16"/></symbol>
+  <symbol id="i-focus" viewBox="0 0 24 24"><rect width="20" height="20" x="2" y="2" fill="none" stroke="currentColor" stroke-width="2" rx="4"/><rect width="8" height="8" x="8" y="8" fill="currentColor" rx="1"/></symbol>
+  <symbol id="i-refresh" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8"/><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M21 3v5h-5"/><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16"/><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M8 16H3v5"/></symbol>
+  <symbol id="i-sparkles" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="m12 3-1.9 5.8a2 2 0 0 1-1.3 1.3L3 12l5.8 1.9a2 2 0 0 1 1.3 1.3L12 21l1.9-5.8a2 2 0 0 1 1.3-1.3L21 12l-5.8-1.9a2 2 0 0 1-1.3-1.3Z"/></symbol>
+  <symbol id="i-cpu" viewBox="0 0 24 24"><rect width="16" height="16" x="4" y="4" fill="none" stroke="currentColor" stroke-width="2" rx="2"/><rect width="6" height="6" x="9" y="9" fill="none" stroke="currentColor" stroke-width="2"/><path stroke="currentColor" stroke-width="2" d="M9 1v3M15 1v3M9 20v3M15 20v3M20 9h3M20 14h3M1 9h3M1 14h3"/></symbol>
+  <symbol id="i-layers" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="m12.83 2.18a2 2 0 0 0-1.66 0L2.6 6.08a1 1 0 0 0 0 1.83l8.58 3.91a2 2 0 0 0 1.66 0l8.58-3.9a1 1 0 0 0 0-1.83Z"/><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="m22 17.65-9.17 4.16a2 2 0 0 1-1.66 0L2 17.65"/><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="m22 12.65-9.17 4.16a2 2 0 0 1-1.66 0L2 12.65"/></symbol>
+  <symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="8" fill="none" stroke="currentColor" stroke-width="2"/><path d="m21 21-4.3-4.3" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></symbol>
+  <symbol id="i-help" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10" fill="none" stroke="currentColor" stroke-width="2"/><path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><line x1="12" x2="12.01" y2="17" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></symbol>
+  <symbol id="i-scroll-text" viewBox="0 0 24 24"><path d="M8 21h12a2 2 0 0 0 2-2v-2H10v2a2 2 0 1 1-4 0V5a2 2 0 1 0-4 0v3h4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><path d="M19 17V5a2 2 0 0 0-2-2H4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><path d="M15 8h-5M15 12h-5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></symbol>
+  <symbol id="i-copy" viewBox="0 0 24 24"><rect width="14" height="14" x="8" y="8" rx="2" fill="none" stroke="currentColor" stroke-width="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></symbol>
+  <symbol id="i-expand" viewBox="0 0 24 24"><path d="m15 15 6 6m0-5v5h-5M9 9 3 3m0 5V3h5M3 16l6-6m0 5v-5H4m17-7-6 6m0-5v5h5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="i-logo" viewBox="0 0 256 256">
+    <rect width="256" height="256" rx="56" fill="var(--accent-wash, rgba(77,240,168,0.15))"/>
+    <rect x="40" y="52" width="176" height="120" rx="20" fill="none" stroke="var(--accent)" stroke-width="15"/>
+    <path d="M72 96 L104 122 L72 148" fill="none" stroke="var(--accent)" stroke-width="15" stroke-linecap="round" stroke-linejoin="round"/>
+    <path d="M124 152 H182" fill="none" stroke="var(--accent)" stroke-width="15" stroke-linecap="round"/>
+    <circle cx="196" cy="196" r="26" fill="var(--accent)"/>
+  </symbol>
+</svg>
+
+<!-- ============ Ambient Desktop Backdrop ============ -->
+<div class="ambient-backdrop" id="ambientBackdrop" aria-hidden="true"></div>
+
+<!-- ============ Navigation ============ -->
+<header class="nav" id="nav">
+  <div class="nav__inner">
+    <a class="logo" href="#top" aria-label="Pano Home">
+      <svg class="logo__mark" aria-hidden="true"><use href="#i-logo"/></svg>
+      <span class="logo__text">Pano</span>
+      <span class="logo__badge">Electron</span>
+    </a>
+
+    <nav class="nav__links" id="navLinks" aria-label="Main Navigation">
+      <a href="#canvas" data-i18n="nav.canvas">Showcase</a>
+      <a href="#features" data-i18n="nav.features">Features</a>
+      <a href="#shortcuts" data-i18n="nav.shortcuts">Shortcuts</a>
+      <a href="#download" data-i18n="nav.download">Download</a>
+
+      <!-- Theme pills rendered inside the dropdown panel on mobile -->
+      <div class="theme-switcher nav__menu-themes" role="group" aria-label="Theme Switcher">
+        <button class="theme-pill is-active" data-theme="obsidian" title="Obsidian Theme" aria-pressed="true">
+          <span class="theme-swatch swatch-obsidian"></span>
+          <span class="theme-name">Obsidian</span>
+        </button>
+        <button class="theme-pill" data-theme="crystal" title="Frosted Crystal Theme" aria-pressed="false">
+          <span class="theme-swatch swatch-crystal"></span>
+          <span class="theme-name">Crystal</span>
+        </button>
+        <button class="theme-pill" data-theme="prismatic" title="Prismatic Hologram Theme" aria-pressed="false">
+          <span class="theme-swatch swatch-prismatic"></span>
+          <span class="theme-name">Prism</span>
+        </button>
+        <button class="theme-pill" data-theme="light" title="Daylight Minimal Theme" aria-pressed="false">
+          <span class="theme-swatch swatch-light"></span>
+          <span class="theme-name">Light</span>
+        </button>
+      </div>
+    </nav>
+
+    <div class="nav__actions">
+      <!-- Theme Switcher Pills -->
+      <div class="theme-switcher" role="group" aria-label="Theme Switcher">
+        <button class="theme-pill is-active" data-theme="obsidian" title="Obsidian Theme" aria-pressed="true">
+          <span class="theme-swatch swatch-obsidian"></span>
+          <span class="theme-name">Obsidian</span>
+        </button>
+        <button class="theme-pill" data-theme="crystal" title="Frosted Crystal Theme" aria-pressed="false">
+          <span class="theme-swatch swatch-crystal"></span>
+          <span class="theme-name">Crystal</span>
+        </button>
+        <button class="theme-pill" data-theme="prismatic" title="Prismatic Hologram Theme" aria-pressed="false">
+          <span class="theme-swatch swatch-prismatic"></span>
+          <span class="theme-name">Prism</span>
+        </button>
+        <button class="theme-pill" data-theme="light" title="Daylight Minimal Theme" aria-pressed="false">
+          <span class="theme-swatch swatch-light"></span>
+          <span class="theme-name">Light</span>
+        </button>
+      </div>
+
+      <!-- Language Toggle -->
+      <div class="lang-toggle" role="group" aria-label="Language Switcher">
+        <button class="lang-btn is-active" type="button" data-lang="en" aria-pressed="true">EN</button>
+        <button class="lang-btn" type="button" data-lang="ar" aria-pressed="false">عربي</button>
+      </div>
+
+      <!-- Primary CTA -->
+      <a class="btn btn--accent nav__cta" href="https://pano.iqtp.top/download/Pano-Setup.exe" download>
+        <svg class="btn__icon"><use href="#i-terminal"/></svg>
+        <span data-i18n="nav.download">Get Pano</span>
+      </a>
+
+      <!-- Hamburger (mobile navigation) -->
+      <button class="nav__burger" id="navBurger" type="button" aria-expanded="false" aria-controls="navLinks">
+        <svg aria-hidden="true"><use href="#i-menu"/></svg>
+        <span class="sr-only" data-i18n="nav.menu">Menu</span>
+      </button>
+    </div>
+  </div>
+</header>
+
+<main id="top">
+
+  <!-- ============ Hero Section ============ -->
+  <section class="hero">
+    <div class="hero__glow" aria-hidden="true"></div>
+    <div class="hero__content">
+      <div class="kicker">
+        <span class="kicker__pip"></span>
+        <span data-i18n="hero.kicker">Developer Workspace · Windows x64</span>
+      </div>
+
+      <h1 class="hero__title">
+        <span data-i18n="hero.title1">Terminal, browser, and AI agents — </span>
+        <em class="hero__highlight" data-i18n="hero.title2">tiled into one canvas.</em>
+      </h1>
+
+      <p class="hero__lede" data-i18n="hero.lede">
+        Pano unifies your command-line shells, local web previews, and AI coding agents into a fast, distraction-free tiling workspace on Windows. Zero window juggling. Zero lost context.
+      </p>
+
+      <div class="hero__cta-group">
+        <a class="btn btn--accent btn--lg" href="https://pano.iqtp.top/download/Pano-Setup.exe" download>
+          <svg class="btn__icon"><use href="#i-terminal"/></svg>
+          <span data-i18n="hero.ctaDownload">Download for Windows</span>
+          <span class="btn__tag">x64</span>
+        </a>
+        <a class="btn btn--glass btn--lg" href="#canvas">
+          <span data-i18n="hero.ctaLive">Explore Showcase</span>
+          <span class="btn__arrow">↓</span>
+        </a>
+      </div>
+
+      <ul class="hero__pills">
+        <li>
+          <span class="pill__bullet">●</span>
+          <b id="heroVerNum">v0.1.0 (Beta)</b>
+          <span data-i18n="hero.metaSelf">Standalone installer</span>
+        </li>
+        <li>
+          <span class="pill__bullet">●</span>
+          <span data-i18n="hero.metaUpdater">Auto in-app updater</span>
+        </li>
+        <li>
+          <span class="pill__bullet">●</span>
+          <span data-i18n="hero.metaFree">Free for personal use</span>
+        </li>
+      </ul>
+    </div>
+  </section>
+
+  <!-- ============ Video Tour Showcase ============ -->
+  <section class="showcase" id="canvas">
+    <div class="showcase__container">
+
+      <!-- Video Showcase Container -->
+      <div class="showcase-video-view is-visible" id="showcaseVideoView">
+        <video class="showcase-video-player" id="showcaseVideo" autoplay loop muted playsinline controls poster="assets/video-poster.png">
+          <source src="assets/pano-demo.mp4" type="video/mp4" />
+          Your browser does not support HTML5 video.
+        </video>
+      </div>
+
+      <!-- Showcase Caption & Info -->
+      <div class="showcase-caption">
+        <span class="caption-tag" id="captionTag" data-i18n="tour.tag">Video Tour</span>
+        <h3 class="caption-heading" id="captionHeading" data-i18n="tour.heading">Complete tour of the Pano developer canvas</h3>
+        <p class="caption-text" id="captionText" data-i18n="tour.text">
+          Watch how native ConPTY terminals, isolated Chromium webviews, radial agent dials, multi-workspace decks, and autonomous AI agents work together in one fluid workspace.
+        </p>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============ Features ============ -->
+  <section class="section" id="features">
+    <div class="section__inner">
+      <div class="section__header">
+        <div class="kicker"><span class="kicker__pip"></span><span data-i18n="feat.kicker">Core Architecture</span></div>
+        <h2 data-i18n="feat.h2">Crafted for raw speed and cognitive clarity.</h2>
+        <p class="section__sub" data-i18n="feat.sub">Eliminate window switching. Stay inside your flow state.</p>
+      </div>
+
+      <div class="features-grid">
+        <!-- Feature 1: Terminal Multiplexer -->
+        <div class="feature-card">
+          <div class="feature-card__icon"><svg><use href="#i-terminal"/></svg></div>
+          <h3 data-i18n="feat.1h">ConPTY Terminal Multiplexer</h3>
+          <p data-i18n="feat.1p">Native 24-bit TrueColor, DECSET mouse tracking for interactive TUIs (vim, lazygit, opencode), and sub-millisecond redraws.</p>
+          <div class="feature-card__tags"><span>ConPTY</span><span>xterm.js</span><span>TrueColor</span></div>
+        </div>
+
+        <!-- Feature 2: Built-in AI Agents -->
+        <div class="feature-card">
+          <div class="feature-card__icon"><svg><use href="#i-sparkles"/></svg></div>
+          <h3 data-i18n="feat.2h">Built-in AI Agents</h3>
+          <p data-i18n="feat.2p">First-class support for Devin, Claude Code, Antigravity, and Qoder — launched in dedicated, persistent agent panes with direct execution.</p>
+          <div class="feature-card__tags"><span>Devin CLI</span><span>Claude Code</span><span>Antigravity</span></div>
+        </div>
+
+        <!-- Feature 3: Isolated Chromium Webviews -->
+        <div class="feature-card">
+          <div class="feature-card__icon"><svg><use href="#i-globe"/></svg></div>
+          <h3 data-i18n="feat.3h">Isolated Chromium Webviews</h3>
+          <p data-i18n="feat.3p">DOM-composited guest webviews that respect layout clipping, glass materials, and z-ordering. Live dev servers stay right beside your shell.</p>
+          <div class="feature-card__tags"><span>Fast HMR</span><span>Localhost</span><span>Session Isolated</span></div>
+        </div>
+
+        <!-- Feature 4: Workspaces & Spotlight -->
+        <div class="feature-card">
+          <div class="feature-card__icon"><svg><use href="#i-layers"/></svg></div>
+          <h3 data-i18n="feat.4h">Workspaces &amp; Spotlight</h3>
+          <p data-i18n="feat.4p">Organize active projects into named workspaces with drag-to-reorder. Press Ctrl+K to jump anywhere or execute actions at the speed of thought.</p>
+          <div class="feature-card__tags"><span>Ctrl+K Spotlight</span><span>Drag to Reorder</span><span>Ctrl+Tab</span></div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============ Keyboard Shortcuts ============ -->
+  <section class="section section--shortcuts" id="shortcuts">
+    <div class="section__inner">
+      <div class="section__header">
+        <div class="kicker"><span class="kicker__pip"></span><span data-i18n="kb.kicker">Speed Chords</span></div>
+        <h2 data-i18n="kb.h2">Hands on the keyboard. Always.</h2>
+        <p class="section__sub" data-i18n="kb.sub">Every critical interaction in Pano has a dedicated high-priority capture chord.</p>
+      </div>
+
+      <div class="shortcuts-grid">
+        <div class="shortcut-box">
+          <div class="keys"><kbd>Ctrl</kbd><kbd>Tab</kbd></div>
+          <span class="desc" data-i18n="kb.c1">Next workspace carousel</span>
+        </div>
+        <div class="shortcut-box">
+          <div class="keys"><kbd>Ctrl</kbd><kbd>K</kbd></div>
+          <span class="desc" data-i18n="kb.c2">Spotlight command palette</span>
+        </div>
+        <div class="shortcut-box">
+          <div class="keys"><kbd>Ctrl</kbd><kbd>Shift</kbd><kbd>Arrows</kbd></div>
+          <span class="desc" data-i18n="kb.c3">Move focused pane slot</span>
+        </div>
+        <div class="shortcut-box">
+          <div class="keys"><kbd>Ctrl</kbd><kbd>F</kbd></div>
+          <span class="desc" data-i18n="kb.c4">Terminal scrollback find</span>
+        </div>
+        <div class="shortcut-box">
+          <div class="keys"><kbd>Ctrl</kbd><kbd>Enter</kbd></div>
+          <span class="desc" data-i18n="kb.c5">Send prompt to AI agent</span>
+        </div>
+        <div class="shortcut-box">
+          <div class="keys"><kbd>F11</kbd></div>
+          <span class="desc" data-i18n="kb.c6">Toggle borderless fullscreen</span>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============ Download CTA ============ -->
+  <section class="section section--dl" id="download">
+    <div class="dl-container">
+      <div class="dl-glow" aria-hidden="true"></div>
+      <div class="dl-card">
+        <div class="kicker kicker--center"><span class="kicker__pip"></span><span data-i18n="dl.kicker">Ready to Launch</span></div>
+        <h2 class="dl-card__title" data-i18n="dl.h2">Elevate your developer workflow today.</h2>
+        <p class="dl-card__text" data-i18n="dl.text">
+          Direct Windows installer with automated background updates. No runtime prerequisites. Ready in seconds.
+        </p>
+
+        <div class="dl-card__action">
+          <a class="btn btn--accent btn--xl" href="https://pano.iqtp.top/download/Pano-Setup.exe" download>
+            <svg class="btn__icon"><use href="#i-terminal"/></svg>
+            <span data-i18n="dl.btn">Download Pano for Windows</span>
+            <span class="btn__tag">x64 Installer</span>
+          </a>
+        </div>
+
+        <div class="dl-card__meta">
+          <span class="dl-badge"><b id="dlVersion">v0.1.0 (Beta)</b></span>
+          <span data-i18n="dl.meta">SHA-256 verified · Windows 10 (1809+) or Windows 11</span>
+        </div>
+      </div>
+    </div>
+  </section>
+
+</main>
+
+<!-- ============ Footer ============ -->
+<footer class="footer">
+  <div class="footer__inner">
+    <div class="footer__left">
+      <a class="logo logo--sm" href="#top">
+        <svg class="logo__mark"><use href="#i-logo"/></svg>
+        <span class="logo__text">Pano</span>
+      </a>
+      <span class="footer__tag" data-i18n="foot.tag">Terminal, browser, and AI agents — tiled into one canvas.</span>
+    </div>
+
+    <div class="footer__right">
+      <span class="footer__copy">© <span id="year"></span> ModerIRAQ. <span data-i18n="foot.copy">Free for personal use.</span></span>
+    </div>
+  </div>
+</footer>
+
+<script src="assets/js/main.js?v=24" defer></script>
+</body>
+</html>

@@ -1,0 +1,344 @@
+name: Build and Release App
+
+on:
+  push:
+    branches: [ main, master ]
+    paths-ignore:
+      - 'website/**'
+      - '.github/workflows/deploy-website.yml'
+      - 'README.md'
+      - 'LICENSE*'
+      - '.gitignore'
+    tags-ignore:
+      - 'v*'
+  pull_request:
+    branches: [ main, master ]
+    paths-ignore:
+      - 'website/**'
+      - '.github/workflows/deploy-website.yml'
+      - 'README.md'
+      - 'LICENSE*'
+      - '.gitignore'
+  workflow_dispatch:
+
+env:
+  NODE_VERSION: '22'
+  APP_NAME: 'Pano'
+  # 0.2.x release series: increments directly with github.run_number (0.2.1, 0.2.2, ...)
+  VERSION_MAJOR_MINOR: '0.2'
+  VERSION: 0.2.1
+  GYP_MSVS_VERSION: '2022'
+  ELECTRON_MIRROR: 'https://npmmirror.com/mirrors/electron/'
+  ELECTRON_BUILDER_BINARIES_MIRROR: 'https://npmmirror.com/mirrors/electron-builder-binaries/'
+
+permissions:
+  contents: write
+
+jobs:
+  build-and-test:
+    name: Build and Test
+    runs-on: windows-2022
+
+    steps:
+    - name: Checkout code
+      uses: actions/checkout@v4
+
+    - name: Setup MSVC C++ toolset
+      uses: ilammy/msvc-dev-cmd@v1
+      with:
+        arch: x64
+        vsversion: '2022'
+
+    - name: Setup Node.js
+      uses: actions/setup-node@v4
+      with:
+        node-version: ${{ env.NODE_VERSION }}
+
+    # Runs npm install --ignore-scripts, patches node-pty conpty, rebuilds node-pty & better-sqlite3 for Electron, generates icons
+    - name: Setup Pano & Build Natives
+      shell: pwsh
+      run: |
+        $maxAttempts = 3
+        for ($i = 1; $i -le $maxAttempts; $i++) {
+          Write-Host "Running npm run setup (attempt $i/$maxAttempts)..."
+          npm run setup
+          if ($LASTEXITCODE -eq 0) {
+            Write-Host "Setup completed successfully."
+            break
+          }
+          if ($i -eq $maxAttempts) {
+            throw "npm run setup failed after $maxAttempts attempts."
+          }
+          Write-Warning "npm run setup failed with exit code $LASTEXITCODE. Retrying in 10s..."
+          Start-Sleep -Seconds 10
+        }
+
+    - name: Typecheck
+      run: npm run typecheck
+
+    - name: Run Tests (under Electron ABI)
+      run: npm test
+
+  build-windows:
+    name: Build Windows Release
+    runs-on: windows-2022
+    needs: [build-and-test]
+    if: github.event_name == 'push' && github.ref_type == 'branch'
+    env:
+      HAS_AZURE_SIGNING: ${{ secrets.AZURE_SIGNING_ENDPOINT != '' && secrets.AZURE_CLIENT_ID != '' && secrets.AZURE_TENANT_ID != '' && secrets.AZURE_CLIENT_SECRET != '' && secrets.AZURE_SIGNING_ACCOUNT != '' && secrets.AZURE_SIGNING_PROFILE != '' }}
+      HAS_PFX_SIGNING: ${{ secrets.WIN_CSC_LINK != '' && secrets.WIN_CSC_KEY_PASSWORD != '' }}
+      HAS_VPS_DEPLOY: ${{ secrets.VPS_DEPLOY_KEY != '' && secrets.VPS_HOST != '' && secrets.VPS_USER != '' && secrets.VPS_DEST != '' }}
+
+    steps:
+    - name: Checkout code
+      uses: actions/checkout@v4
+      with:
+        fetch-depth: 0
+
+    - name: Resolve Release Version (0.2.x)
+      shell: pwsh
+      run: |
+        $runNum = [int]"${{ github.run_number }}"
+        $ver = "${{ env.VERSION_MAJOR_MINOR }}.$runNum"
+        Write-Host "Resolved Release Version: $ver (run_number=$runNum)"
+        "VERSION=$ver" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+
+    - name: Setup MSVC C++ toolset
+      uses: ilammy/msvc-dev-cmd@v1
+      with:
+        arch: x64
+        vsversion: '2022'
+
+    - name: Setup Node.js
+      uses: actions/setup-node@v4
+      with:
+        node-version: ${{ env.NODE_VERSION }}
+
+    - name: Setup Pano & Build Natives
+      shell: pwsh
+      run: |
+        $maxAttempts = 3
+        for ($i = 1; $i -le $maxAttempts; $i++) {
+          Write-Host "Running npm run setup (attempt $i/$maxAttempts)..."
+          npm run setup
+          if ($LASTEXITCODE -eq 0) {
+            Write-Host "Setup completed successfully."
+            break
+          }
+          if ($i -eq $maxAttempts) {
+            throw "npm run setup failed after $maxAttempts attempts."
+          }
+          Write-Warning "npm run setup failed with exit code $LASTEXITCODE. Retrying in 10s..."
+          Start-Sleep -Seconds 10
+        }
+
+    - name: Set Package Version
+      run: npm version ${{ env.VERSION }} --no-git-tag-version --allow-same-version
+
+    - name: Generate Release Notes & Changelog
+      run: node scripts/generate-release-notes.mjs ${{ env.VERSION }}
+
+    - name: Build Application (electron-vite)
+      run: npm run build
+
+    - name: Package Unpacked Directory
+      run: npx electron-builder --win --dir --config electron-builder.yml
+
+    - name: Sign App Binaries (PFX if configured)
+      if: env.HAS_AZURE_SIGNING != 'true' && env.HAS_PFX_SIGNING == 'true'
+      shell: pwsh
+      run: |
+        $pfxBytes = [Convert]::FromBase64String("${{ secrets.WIN_CSC_LINK }}")
+        $pfxPath = Join-Path $env:RUNNER_TEMP "pano-sign.pfx"
+        [IO.File]::WriteAllBytes($pfxPath, $pfxBytes)
+        try {
+          $signtool = Get-ChildItem "C:\Program Files (x86)\Windows Kits\10\bin\*\x64\signtool.exe" | Sort-Object FullName -Descending | Select-Object -First 1
+          if (-not $signtool) { throw "signtool.exe not found" }
+          $targets = @("release\win-unpacked\Pano.exe") + (Get-ChildItem "release\win-unpacked\resources\app.asar.unpacked" -Recurse -Filter "*.node" -ErrorAction SilentlyContinue | ForEach-Object { $_.FullName })
+          foreach ($target in $targets) {
+            if (Test-Path $target) {
+              & $signtool.FullName sign /f $pfxPath /p "${{ secrets.WIN_CSC_KEY_PASSWORD }}" /fd sha256 /tr http://timestamp.digicert.com /td sha256 $target
+              if ($LASTEXITCODE -ne 0) { throw "signtool failed for $target" }
+            }
+          }
+        } finally {
+          Remove-Item $pfxPath -Force -ErrorAction SilentlyContinue
+        }
+
+    - name: Azure Trusted Signing - App Binaries
+      if: env.HAS_AZURE_SIGNING == 'true'
+      uses: azure/trusted-signing-action@v0.5.0
+      with:
+        AZURE_TENANT_ID: ${{ secrets.AZURE_TENANT_ID }}
+        AZURE_CLIENT_ID: ${{ secrets.AZURE_CLIENT_ID }}
+        AZURE_CLIENT_SECRET: ${{ secrets.AZURE_CLIENT_SECRET }}
+        endpoint: ${{ secrets.AZURE_SIGNING_ENDPOINT }}
+        trusted-signing-account-name: ${{ secrets.AZURE_SIGNING_ACCOUNT }}
+        certificate-profile-name: ${{ secrets.AZURE_SIGNING_PROFILE }}
+        files-folder: release/win-unpacked
+        files-folder-filter: Pano.exe,*.node
+        files-folder-recurse: true
+        file-digest: SHA256
+        timestamp-rfc3161: http://timestamp.acs.microsoft.com
+        timestamp-digest: SHA256
+
+    - name: Install Inno Setup
+      run: choco install innosetup --no-progress -y
+      shell: pwsh
+
+    - name: Build Inno Setup Installer
+      run: |
+        $iscc = Get-ChildItem "C:\Program Files (x86)\Inno Setup*\ISCC.exe" | Select-Object -First 1
+        if (-not $iscc) { throw "ISCC.exe not found" }
+        & $iscc.FullName "installer\Pano.iss" /DMyAppVersion=${{ env.VERSION }}
+      shell: pwsh
+
+    - name: Sign Installer (PFX if configured)
+      if: env.HAS_AZURE_SIGNING != 'true' && env.HAS_PFX_SIGNING == 'true'
+      shell: pwsh
+      run: |
+        $pfxBytes = [Convert]::FromBase64String("${{ secrets.WIN_CSC_LINK }}")
+        $pfxPath = Join-Path $env:RUNNER_TEMP "pano-sign.pfx"
+        [IO.File]::WriteAllBytes($pfxPath, $pfxBytes)
+        try {
+          $signtool = Get-ChildItem "C:\Program Files (x86)\Windows Kits\10\bin\*\x64\signtool.exe" | Sort-Object FullName -Descending | Select-Object -First 1
+          if (-not $signtool) { throw "signtool.exe not found" }
+          $installer = Get-ChildItem -Path "dist" -Filter "*.exe" | Select-Object -First 1
+          if (-not $installer) { throw "No installer .exe found in dist/" }
+          & $signtool.FullName sign /f $pfxPath /p "${{ secrets.WIN_CSC_KEY_PASSWORD }}" /fd sha256 /tr http://timestamp.digicert.com /td sha256 $installer.FullName
+          if ($LASTEXITCODE -ne 0) { throw "signtool failed for $($installer.FullName)" }
+        } finally {
+          Remove-Item $pfxPath -Force -ErrorAction SilentlyContinue
+        }
+
+    - name: Azure Trusted Signing - Installer
+      if: env.HAS_AZURE_SIGNING == 'true'
+      uses: azure/trusted-signing-action@v0.5.0
+      with:
+        AZURE_TENANT_ID: ${{ secrets.AZURE_TENANT_ID }}
+        AZURE_CLIENT_ID: ${{ secrets.AZURE_CLIENT_ID }}
+        AZURE_CLIENT_SECRET: ${{ secrets.AZURE_CLIENT_SECRET }}
+        endpoint: ${{ secrets.AZURE_SIGNING_ENDPOINT }}
+        trusted-signing-account-name: ${{ secrets.AZURE_SIGNING_ACCOUNT }}
+        certificate-profile-name: ${{ secrets.AZURE_SIGNING_PROFILE }}
+        files-folder: dist
+        files-folder-filter: "*.exe"
+        file-digest: SHA256
+        timestamp-rfc3161: http://timestamp.acs.microsoft.com
+        timestamp-digest: SHA256
+
+    - name: Code Signing Status
+      if: env.HAS_AZURE_SIGNING != 'true' && env.HAS_PFX_SIGNING != 'true'
+      shell: pwsh
+      run: Write-Host "[info] No Authenticode signing secrets configured; shipping unsigned build."
+
+    - name: Smoke Test (launch unpacked exe)
+      continue-on-error: true
+      shell: pwsh
+      run: |
+        $exe = Join-Path $PWD "release\win-unpacked\Pano.exe"
+        if (-not (Test-Path $exe)) {
+          Write-Warning "Pano.exe not found in release\win-unpacked"
+          exit 1
+        }
+        $p = Start-Process -FilePath $exe -PassThru
+        Write-Host "Launched Pano.exe (pid $($p.Id)); waiting 8s..."
+        Start-Sleep -Seconds 8
+        if ($p.HasExited) {
+          Write-Warning "Pano.exe exited during the smoke window"
+          exit 1
+        }
+        Write-Host "Pano.exe stayed alive for 8s"
+        try { Stop-Process -Id $p.Id -Force -ErrorAction Stop } catch { Write-Warning "kill failed: $_" }
+
+    - name: Create Update Manifest
+      shell: pwsh
+      run: |
+        $installer = Get-ChildItem -Path "dist" -Filter "*.exe" | Select-Object -First 1
+        if (-not $installer) { throw "No installer .exe found in dist/" }
+        $hash = (Get-FileHash -Path $installer.FullName -Algorithm SHA256).Hash.ToLowerInvariant()
+        $ver = "${{ env.VERSION }}"
+        Write-Host "Installer: $($installer.Name) sha256: $hash"
+        $notes = ""
+        if (Test-Path "release-notes.md") {
+          $notes = Get-Content "release-notes.md" -Raw
+        }
+        if (-not $notes) {
+          $notes = "Auto-generated release for Pano v$ver"
+        }
+        $manifestObj = [System.Collections.Generic.Dictionary[string, object]]::new([System.StringComparer]::Ordinal)
+        $manifestObj["latestVersion"] = $ver
+        $manifestObj["LatestVersion"] = $ver
+        $manifestObj["version"]       = $ver
+        $manifestObj["downloadUrl"]   = "https://pano.iqtp.top/download/Pano-Setup.exe"
+        $manifestObj["DownloadUrl"]   = "https://pano.iqtp.top/download/Pano-Setup.exe"
+        $manifestObj["url"]           = "https://pano.iqtp.top/download/Pano-Setup.exe"
+        $manifestObj["sha256"]        = $hash
+        $manifestObj["Sha256"]        = $hash
+        $manifestObj["releaseNotes"]  = $notes
+        $manifestObj["isMandatory"]   = $false
+        $manifestObj["IsMandatory"]   = $false
+        $manifest = $manifestObj | ConvertTo-Json -Depth 5
+        Set-Content -Path "update-manifest.json" -Value $manifest -Encoding utf8NoBOM
+        Get-Content "update-manifest.json"
+
+    - name: Create Tag
+      shell: pwsh
+      run: |
+        git tag -f v${{ env.VERSION }}
+        git push -f origin v${{ env.VERSION }}
+
+    - name: Publish Release (this repository)
+      uses: softprops/action-gh-release@v2
+      with:
+        tag_name: v${{ env.VERSION }}
+        name: Pano v${{ env.VERSION }}
+        draft: false
+        prerelease: false
+        files: |
+          dist/*.exe
+          update-manifest.json
+        body_path: release-notes.md
+        generate_release_notes: true
+
+    - name: Push installer to VPS
+      if: github.repository == 'ModerIRAQ/pano' && env.HAS_VPS_DEPLOY == 'true'
+      shell: bash
+      env:
+        DEPLOY_KEY: ${{ secrets.VPS_DEPLOY_KEY }}
+        VPS_HOST: ${{ secrets.VPS_HOST }}
+        VPS_USER: ${{ secrets.VPS_USER }}
+        DEST_DL: ${{ secrets.VPS_DEST }}/download
+      run: |
+        set -euo pipefail
+        mkdir -p "$HOME/.ssh"
+        KEY_FILE="$HOME/.ssh/deploy_key"
+        printf '%s\n' "$DEPLOY_KEY" | tr -d '\r' > "$KEY_FILE"
+        chmod 600 "$KEY_FILE"
+        ssh-keyscan -H "$VPS_HOST" >> "$HOME/.ssh/known_hosts" 2>/dev/null || true
+
+        INSTALLER=$(find dist -maxdepth 1 -name '*.exe' | head -n1)
+        if [ -z "$INSTALLER" ]; then echo "No installer .exe found in dist/"; exit 1; fi
+        echo "Deploying installer: $INSTALLER"
+
+        # 1. Upload installer versioned file to download folder
+        scp -i "$KEY_FILE" -o StrictHostKeyChecking=yes -o IdentitiesOnly=yes \
+          "$INSTALLER" "$VPS_USER@$VPS_HOST:$DEST_DL/"
+
+        # 2. Update stable 'Pano-Setup.exe' link
+        ssh -i "$KEY_FILE" -o StrictHostKeyChecking=yes -o IdentitiesOnly=yes \
+          "$VPS_USER@$VPS_HOST" "cp '$DEST_DL/$(basename "$INSTALLER")' '$DEST_DL/Pano-Setup.exe'"
+
+        # 3. Upload update-manifest.json to download folder
+        scp -i "$KEY_FILE" -o StrictHostKeyChecking=yes -o IdentitiesOnly=yes \
+          update-manifest.json "$VPS_USER@$VPS_HOST:$DEST_DL/update-manifest.json"
+
+        # 4. Verify download deployment
+        ssh -i "$KEY_FILE" -o StrictHostKeyChecking=yes -o IdentitiesOnly=yes \
+          "$VPS_USER@$VPS_HOST" "ls -la '$DEST_DL'"
+
+        rm -f "$KEY_FILE"
+        echo "Desktop App release deployed successfully!"
+        echo "Download -> https://pano.iqtp.top/download/Pano-Setup.exe"
+        echo "Manifest -> https://pano.iqtp.top/download/update-manifest.json"
+

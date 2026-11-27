@@ -1,0 +1,56 @@
+# Dependencies & build output
+node_modules/
+out/
+release/
+dist/
+
+# Generated icons (see scripts/make-icons.mjs)
+build/icon.ico
+build/icon.png
+build/tray.png
+build/icons/
+
+# Local screenshots from the PANO_CAPTURE harness. The shipped wallpaper lives in
+# src/renderer/assets and is committed, so the pattern is scoped to the root.
+/*.png
+/*.jpeg
+/*.jpg
+native-smoke.json
+
+# Editor / OS
+.vscode/
+.idea/
+.commandcode/
+mockups/
+.DS_Store
+Thumbs.db
+*.log
+
+# Capture harness scratch. Root-scoped, like the screenshots above, so an image
+# under src/renderer/assets is never caught.
+.fgcheck/
+.tmpcheck/
+scripts/_*.ts
+
+# Native build residue. The compilers emit here and nothing reads it back.
+native/win-sys/build/
+*.obj
+*.pdb
+*.ilk
+
+# Demo scratch data
+.clean-demo-userdata/
+.tmp/
+-p/
+
+# Local promo video & scratch media (hosted outside git)
+promo-video/
+website/assets/pano-demo.mp4
+
+# Local capture & recording scratch scripts
+scripts/capture-comprehensive-states.mjs
+scripts/capture-settings.mjs
+scripts/capture-website-tabs.mjs
+scripts/capture-website.mjs
+scripts/record-clean-openscreen-showcase.mjs
+scripts/record-live-scenes.mjs
