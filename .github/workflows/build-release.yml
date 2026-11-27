@@ -88,6 +88,7 @@ jobs:
       HAS_AZURE_SIGNING: ${{ secrets.AZURE_SIGNING_ENDPOINT != '' && secrets.AZURE_CLIENT_ID != '' && secrets.AZURE_TENANT_ID != '' && secrets.AZURE_CLIENT_SECRET != '' && secrets.AZURE_SIGNING_ACCOUNT != '' && secrets.AZURE_SIGNING_PROFILE != '' }}
       HAS_PFX_SIGNING: ${{ secrets.WIN_CSC_LINK != '' && secrets.WIN_CSC_KEY_PASSWORD != '' }}
       HAS_VPS_DEPLOY: ${{ secrets.VPS_DEPLOY_KEY != '' && secrets.VPS_HOST != '' && secrets.VPS_USER != '' && secrets.VPS_DEST != '' }}
+      HAS_DISCORD_WEBHOOK: ${{ secrets.DISCORD_CHANGELOG_WEBHOOK != '' }}
 
     steps:
     - name: Checkout code
@@ -341,4 +342,13 @@ jobs:
         echo "Desktop App release deployed successfully!"
         echo "Download -> https://pano.iqtp.top/download/Pano-Setup.exe"
         echo "Manifest -> https://pano.iqtp.top/download/update-manifest.json"
+
+    - name: Announce Release on Discord
+      if: github.repository == 'ModerIRAQ/pano' && env.HAS_DISCORD_WEBHOOK == 'true'
+      continue-on-error: true
+      env:
+        DISCORD_WEBHOOK_URL: ${{ secrets.DISCORD_CHANGELOG_WEBHOOK }}
+        VERSION: ${{ env.VERSION }}
+        REPO: ${{ github.repository }}
+      run: node scripts/notify-discord.mjs
 
