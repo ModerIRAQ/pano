@@ -15,7 +15,7 @@ import { animate, motion, useMotionValue, useReducedMotion, useSpring, useTransf
 import { computeLayout, isInsideDropRegion, indexFromPoint } from '@shared/layout'
 import type { PaneKind, PaneRect } from '@shared/types'
 import { useStore, type PaneView } from '@renderer/state/store'
-import { Copy, Expand, Globe, Shrink, X } from 'lucide-react'
+import { Copy, Expand, Globe, MoreHorizontal, RotateCw, Shrink, X } from 'lucide-react'
 import { ToolIcon, getToolBrand, getToolFormalName } from './ToolIcon'
 import {
   DRAG_SPRING,
@@ -31,7 +31,7 @@ import {
 } from '@renderer/motion/springs'
 import { BrowserPane } from './BrowserPane'
 import type { SearchController } from './TerminalSearchBar'
-import { TerminalPane, paneCopyHandlers, paneFocusHandlers, paneSearchHandlers } from './TerminalPane'
+import { TerminalPane, paneCopyHandlers, paneFocusHandlers, paneRestartHandlers, paneSearchHandlers } from './TerminalPane'
 import { TerminalSearchBar } from './TerminalSearchBar'
 
 interface Props {
@@ -74,7 +74,30 @@ export const PaneFrame = memo(function PaneFrame({ pane, visible, active, index 
   const copyWithFormatting = useStore((s) => s.settings.copyWithFormatting)
 
   const cardRef = useRef<HTMLDivElement | null>(null)
+  const menuRef = useRef<HTMLDivElement | null>(null)
   const [dragging, setDragging] = useState(false)
+  const [menuOpen, setMenuOpen] = useState(false)
+
+  useEffect(() => {
+    if (!menuOpen) return
+    const onPointerDown = (e: PointerEvent): void => {
+      const target = e.target as HTMLElement | null
+      if (target?.closest('.pane-menu') || target?.closest('.pane-menu-trigger')) return
+      setMenuOpen(false)
+    }
+    const onKey = (e: KeyboardEvent): void => {
+      if (e.key === 'Escape') {
+        e.stopPropagation()
+        setMenuOpen(false)
+      }
+    }
+    window.addEventListener('pointerdown', onPointerDown, true)
+    window.addEventListener('keydown', onKey, true)
+    return () => {
+      window.removeEventListener('pointerdown', onPointerDown, true)
+      window.removeEventListener('keydown', onKey, true)
+    }
+  }, [menuOpen])
   /**
    * The drag's mechanism state, in one ref.
    *
@@ -279,7 +302,7 @@ export const PaneFrame = memo(function PaneFrame({ pane, visible, active, index 
       if (event.button !== 0) return
       // Interactive controls in the header must not arm a drag.
       const target = event.target as HTMLElement
-      if (target.closest('button, input, select, textarea, a, [role="slider"]')) return
+      if (target.closest('button, input, select, textarea, a, [role="slider"], .pane-menu')) return
       if (!rect) return
       /*
        * Grabbing is a grid gesture, so focus mode refuses it: the focused
@@ -637,10 +660,13 @@ return (
         // Drag must win: `onHeaderPointerDown` starts a drag, and focusing the
         // terminal mid-drag would fight it. A plain click is the only case that
         // should move the caret. Double-clicking toggles focus mode.
-        onClick={() => paneFocusHandlers.get(pane.uid)?.()}
+        onClick={(e) => {
+          if ((e.target as HTMLElement).closest('.pane-menu, .pane-header-actions')) return
+          paneFocusHandlers.get(pane.uid)?.()
+        }}
         onDoubleClick={(e) => {
-          // Ignore double clicks on action buttons
-          if ((e.target as HTMLElement).closest('.pane-header-actions')) return
+          // Ignore double clicks on action buttons or overflow menu
+          if ((e.target as HTMLElement).closest('.pane-header-actions, .pane-menu')) return
           toggleFocus(pane.uid)
         }}
       >
@@ -671,6 +697,19 @@ return (
             </button>
           )}
           <button
+            className={`pane-action pane-menu-trigger${menuOpen ? ' is-open' : ''}`}
+            title="Pane options"
+            aria-label="Pane options"
+            aria-haspopup="menu"
+            aria-expanded={menuOpen}
+            onClick={(e) => {
+              e.stopPropagation()
+              setMenuOpen((o) => !o)
+            }}
+          >
+            <MoreHorizontal size={13} strokeWidth={1.75} />
+          </button>
+          <button
             className="pane-action"
             title={isFocused ? 'Restore the grid' : 'Expand this pane'}
             aria-label={isFocused ? 'Restore the grid' : 'Expand this pane'}
@@ -695,6 +734,91 @@ return (
             <X size={12} strokeWidth={1.75} />
           </button>
         </span>
+        {menuOpen && (
+          <div
+            ref={menuRef}
+            className="pane-menu"
+            role="menu"
+            onPointerDown={(e) => e.stopPropagation()}
+            onClick={(e) => e.stopPropagation()}
+          >
+            <button
+              type="button"
+              role="menuitem"
+              className="pane-menu-item"
+              onClick={() => {
+                setMenuOpen(false)
+                const payload =
+                  pane.kind === 'Terminal'
+                    ? { kind: 'Terminal' as const, shellPreference: pane.shellName || null, toolName: null }
+                    : { kind: 'Browser' as const, url: pane.url || null }
+                void window.pano.panes.add(payload).then((created) => {
+                  if (created) useStore.getState().addPane(created)
+                })
+              }}
+            >
+              <Copy size={13} strokeWidth={1.75} />
+              <span>Duplicate pane</span>
+            </button>
+            {(pane.kind === 'Terminal' ? pane.workingDirectory : pane.url) && (
+              <button
+                type="button"
+                role="menuitem"
+                className="pane-menu-item"
+                onClick={() => {
+                  setMenuOpen(false)
+                  const value = pane.kind === 'Terminal' ? pane.workingDirectory : pane.url
+                  if (!value) return
+                  void window.pano.shell.writeClipboard(value)
+                  useStore.getState().pushToast('info', pane.kind === 'Terminal' ? 'Working directory copied' : 'URL copied')
+                }}
+              >
+                <Globe size={13} strokeWidth={1.75} />
+                <span>{pane.kind === 'Terminal' ? 'Copy path' : 'Copy URL'}</span>
+              </button>
+            )}
+            {pane.kind === 'Terminal' && (
+              <button
+                type="button"
+                role="menuitem"
+                className="pane-menu-item"
+                onClick={() => {
+                  setMenuOpen(false)
+                  paneRestartHandlers.get(pane.uid)?.()
+                }}
+              >
+                <RotateCw size={13} strokeWidth={1.75} />
+                <span>Restart shell</span>
+              </button>
+            )}
+            <button
+              type="button"
+              role="menuitem"
+              className="pane-menu-item"
+              onClick={() => {
+                setMenuOpen(false)
+                toggleFocus(pane.uid)
+              }}
+            >
+              {isFocused ? <Shrink size={13} strokeWidth={1.75} /> : <Expand size={13} strokeWidth={1.75} />}
+              <span>{isFocused ? 'Restore grid' : 'Expand pane'}</span>
+            </button>
+            <div className="pane-menu-divider" />
+            <button
+              type="button"
+              role="menuitem"
+              className="pane-menu-item is-danger"
+              onClick={() => {
+                setMenuOpen(false)
+                removePane(pane.uid)
+                void window.pano.panes.remove(pane.uid)
+              }}
+            >
+              <X size={13} strokeWidth={1.75} />
+              <span>Close pane</span>
+            </button>
+          </div>
+        )}
 <span className={`pane-dot${dotState}`} aria-hidden />
       </motion.div>
 

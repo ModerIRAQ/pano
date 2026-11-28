@@ -29,7 +29,7 @@ import { useStore } from '@renderer/state/store'
 import { EASE } from '@renderer/motion/springs'
 
 export function TitleBar(): JSX.Element {
-  const settings = useStore((s) => s.settings)
+  const autoHideTitleBar = useStore((s) => s.settings.autoHideTitleBar)
   const hovered = useStore((s) => s.titleBarHovered)
   const maximized = useStore((s) => s.maximized)
   const nativeCaption = useStore((s) => s.nativeCaption)
@@ -50,7 +50,7 @@ export function TitleBar(): JSX.Element {
    * false), the renderer's own minimize/maximize/close buttons hide with it
    * until the bar is revealed.
    */
-  const show = !settings.autoHideTitleBar ? true : hovered
+  const show = !autoHideTitleBar ? true : hovered
 
   return (
     <>

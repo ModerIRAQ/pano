@@ -30,11 +30,12 @@ import { SerializeAddon } from '@xterm/addon-serialize'
 import { SearchAddon } from '@xterm/addon-search'
 import { Unicode11Addon } from '@xterm/addon-unicode11'
 import { WebLinksAddon } from '@xterm/addon-web-links'
-import { RotateCw, X } from 'lucide-react'
+import { RotateCw, ArrowDown, X } from 'lucide-react'
 import { TerminalBootOverlay } from '@renderer/components/TerminalBootOverlay'
 import { useStore } from '@renderer/state/store'
 import { resolveTerminalTheme } from '@renderer/state/theme'
 import { chooseTerminalFill, FILL_EPSILON } from '@renderer/terminalFill'
+import { extractFileLinks, resolveFileLinkPath } from '@renderer/terminalFileLinks'
 import {
   appWantsMouse,
   getSgrButton,
@@ -296,6 +297,12 @@ export function TerminalPane({ pane, visible }: Props): JSX.Element {
   const restartRef = useRef<(() => void) | null>(null)
   const uidRef = useRef(pane.uid)
   uidRef.current = pane.uid
+  const workingDirRef = useRef(pane.workingDirectory)
+  workingDirRef.current = pane.workingDirectory
+  const [scrolledUp, setScrolledUp] = useState(false)
+  const [hasUnread, setHasUnread] = useState(false)
+  const scrolledUpRef = useRef(false)
+  scrolledUpRef.current = scrolledUp
   /*
    * Mirrored for the ResizeObserver: a parked pane must not track box changes
    * (a hide/show round trip would push two ConPTY resizes and repaint an
@@ -481,6 +488,40 @@ const theme = resolveTerminalTheme(settings.terminalThemeId, settings.highContra
     term.loadAddon(new WebLinksAddon((_event, url) => {
       void window.pano.shell.openExternal(url)
     }))
+    const fileLinkDisposable = term.registerLinkProvider({
+      provideLinks(bufferLineNumber, callback) {
+        const line = term.buffer.active.getLine(bufferLineNumber - 1)
+        if (!line) {
+          callback(undefined)
+          return
+        }
+        const text = line.translateToString(true)
+        const found = extractFileLinks(text)
+        if (found.length === 0) {
+          callback(undefined)
+          return
+        }
+        callback(
+          found.map((m) => ({
+            range: {
+              start: { x: m.startIndex + 1, y: bufferLineNumber },
+              end: { x: m.endIndex, y: bufferLineNumber }
+            },
+            text: m.text,
+            activate: () => {
+              const resolved = resolveFileLinkPath(m.path, workingDirRef.current)
+              if (resolved) void window.pano.shell.openExternal(resolved)
+            }
+          }))
+        )
+      }
+    })
+    const scrollDisposable = term.onScroll(() => {
+      const buf = term.buffer.active
+      const up = buf.type === 'normal' && buf.baseY > 0 && buf.viewportY < buf.baseY - 1
+      if (scrolledUpRef.current !== up) setScrolledUp(up)
+      if (!up) setHasUnread(false)
+    })
     term.unicode.activeVersion = '11'
 
     // Reported by the addon's results event; read by search so the bar can show n/N.
@@ -759,12 +800,22 @@ const copySelection = (withColors: boolean): void => {
     })
 
     // Report the post-parse cursor so the PTY layer can answer DSR-6n with the
-    // position the write actually landed on. xterm parses asynchronously, so the
-    // write callback is the earliest moment the answer is correct.
-    term.onWriteParsed(() => {
-      if (!readyRef.current) return
-      const buffer = term.buffer.active
-      void window.pano.terminal.cursor(uidRef.current, buffer.cursorY, buffer.cursorX)
+    // position the write actually landed on, coalesced to at most once per frame.
+    let lastCursorX = -1
+    let lastCursorY = -1
+    let cursorRaf = 0
+    const cursorDisposable = term.onWriteParsed(() => {
+      if (!readyRef.current || cursorRaf) return
+      cursorRaf = window.requestAnimationFrame(() => {
+        cursorRaf = 0
+        const live = termRef.current
+        if (!live || !readyRef.current) return
+        const buffer = live.buffer.active
+        if (buffer.cursorX === lastCursorX && buffer.cursorY === lastCursorY) return
+        lastCursorX = buffer.cursorX
+        lastCursorY = buffer.cursorY
+        void window.pano.terminal.cursor(uidRef.current, buffer.cursorY, buffer.cursorX)
+      })
     })
 
     /*
@@ -1176,6 +1227,10 @@ return () => {
   disposable.dispose()
   binaryDisposable.dispose()
   resultsDisposable.dispose()
+  fileLinkDisposable.dispose()
+  scrollDisposable.dispose()
+  cursorDisposable.dispose()
+  if (cursorRaf) window.cancelAnimationFrame(cursorRaf)
   observer.disconnect()
   resizeGate.dispose()
   coordinator.dispose()
@@ -1281,13 +1336,17 @@ return () => {
         }
       }
 
-      // Ctrl+Home / Ctrl+End: jump through scrollback. In a shell these are
-      // history-navigation sequences, and the Avalonia build claimed them for
-      // the same reason.
+      // Ctrl+Home / Ctrl+End: jump through scrollback.
       if (event.ctrlKey && !event.altKey && !event.shiftKey && (event.key === 'Home' || event.key === 'End')) {
         event.preventDefault()
         event.stopImmediatePropagation()
-        term.scrollToTop()
+        if (event.key === 'Home') {
+          term.scrollToTop()
+        } else {
+          term.scrollToBottom()
+          setScrolledUp(false)
+          setHasUnread(false)
+        }
         return
       }
 
@@ -1378,6 +1437,9 @@ return () => {
       if (joined) {
         if (bootingRef.current) term.write(joined, () => checkBooted(term))
         else term.write(joined)
+        if (scrolledUpRef.current && term.buffer.active.type === 'normal') {
+          setHasUnread(true)
+        }
       }
     }
     const cancelFlush = (): void => {
@@ -1504,10 +1566,14 @@ useEffect(() => {
       if (!visible) return
       termRef.current?.focus()
     })
+    paneRestartHandlers.set(pane.uid, () => {
+      restartRef.current?.()
+    })
     return () => {
       paneSearchHandlers.delete(pane.uid)
       paneCopyHandlers.delete(pane.uid)
       paneFocusHandlers.delete(pane.uid)
+      paneRestartHandlers.delete(pane.uid)
     }
   }, [pane.uid, search, visible])
 
@@ -1564,6 +1630,25 @@ useEffect(() => {
       style={{ opacity: visible ? 1 : 0, pointerEvents: visible ? 'auto' : 'none' }}
     >
       <TerminalBootOverlay label={bootLabel} done={booted || isExited} visible={visible} />
+      {scrolledUp && !isExited && (
+        <button
+          type="button"
+          className="terminal-jump-bottom"
+          aria-label="Jump to latest output"
+          title="Jump to bottom (Ctrl+End)"
+          onClick={(e) => {
+            e.stopPropagation()
+            termRef.current?.scrollToBottom()
+            setScrolledUp(false)
+            setHasUnread(false)
+            termRef.current?.focus()
+          }}
+        >
+          {hasUnread && <span className="terminal-jump-dot" aria-hidden />}
+          <ArrowDown size={12} strokeWidth={2} />
+          <span>Latest</span>
+        </button>
+      )}
       {isExited && (
         <div className="terminal-exit-banner">
           <span className="terminal-exit-text">
@@ -1711,3 +1796,6 @@ export const paneCopyHandlers = new Map<string, (withColors: boolean) => void>()
  * header click has to behave exactly like a body click.
  */
 export const paneFocusHandlers = new Map<string, () => void>()
+
+/** Restart entry points, so the pane menu can restart a running or exited shell. */
+export const paneRestartHandlers = new Map<string, () => void>()

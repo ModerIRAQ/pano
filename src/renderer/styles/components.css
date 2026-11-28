@@ -1246,8 +1246,8 @@ transition:
   padding: 30px 32px 24px;
   border-radius: 22px;
   background: var(--glass-pane, rgba(16, 18, 24, 0.72));
-  backdrop-filter: blur(28px) saturate(160%);
-  -webkit-backdrop-filter: blur(28px) saturate(160%);
+  -webkit-backdrop-filter: var(--glass-blur, none);
+  backdrop-filter: var(--glass-blur, none);
   border: 1px solid var(--line-1);
   box-shadow:
     0 28px 64px -16px rgba(0, 0, 0, 0.45),
@@ -6323,4 +6323,147 @@ body[data-shadows='false'] .ws-avatar {
 .btn-xs {
   padding: 4px 10px;
   font-size: 11px;
+}
+
+/* ---- calm inactive pane depth ------------------------------------------ */
+.pane-card:not(.is-active) .pane-header {
+  opacity: 0.78;
+  transition: opacity var(--dur-fast) var(--ease-out-expo);
+}
+
+.pane-card:not(.is-active):hover .pane-header {
+  opacity: 0.96;
+}
+
+.pane-card:not(.is-active):not(:hover) .pane-content {
+  opacity: 0.92;
+  transition: opacity var(--dur-base) var(--ease-out-expo);
+}
+
+:root[data-theme='contrast'] .pane-card:not(.is-active) .pane-header,
+:root[data-theme='contrast'] .pane-card:not(.is-active) .pane-content {
+  opacity: 1;
+}
+
+/* ---- pane overflow menu ------------------------------------------------ */
+.pane-menu {
+  position: absolute;
+  top: 34px;
+  right: 8px;
+  min-width: 176px;
+  padding: 5px;
+  border-radius: 10px;
+  background-color: var(--popover-tint);
+  -webkit-backdrop-filter: var(--glass-blur, none);
+  backdrop-filter: var(--glass-blur, none);
+  border: 1px solid var(--line-3);
+  box-shadow: var(--shadow-flyout);
+  z-index: 40;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  animation: exit-banner-fade 0.14s var(--ease-out-expo);
+}
+
+.pane-menu-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  padding: 6px 9px;
+  border-radius: 6px;
+  font-size: 12px;
+  color: var(--text-2);
+  text-align: left;
+  transition: background var(--dur-fast) var(--ease-out-expo), color var(--dur-fast) var(--ease-out-expo);
+}
+
+.pane-menu-item:hover {
+  background: var(--wash-2);
+  color: var(--text-1);
+}
+
+.pane-menu-item.is-danger:hover {
+  background: var(--danger-wash);
+  color: var(--danger-bright);
+}
+
+.pane-menu-divider {
+  height: 1px;
+  margin: 3px 4px;
+  background: var(--line-2);
+}
+
+.pane-action.is-open {
+  background: var(--wash-2);
+  color: var(--text-1);
+}
+
+/* ---- terminal floating jump-to-bottom pill ----------------------------- */
+.terminal-jump-bottom {
+  position: absolute;
+  right: 14px;
+  bottom: 12px;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 26px;
+  padding: 0 10px;
+  border-radius: 999px;
+  background-color: var(--popover-tint);
+  -webkit-backdrop-filter: var(--glass-blur, none);
+  backdrop-filter: var(--glass-blur, none);
+  border: 1px solid var(--line-3);
+  color: var(--text-2);
+  font-size: 11px;
+  font-weight: 500;
+  box-shadow: 0 4px 16px rgb(0 0 0 / 0.35);
+  z-index: 9;
+  animation: exit-banner-fade 0.16s var(--ease-out-expo);
+  transition:
+    background var(--dur-fast) var(--ease-out-expo),
+    color var(--dur-fast) var(--ease-out-expo),
+    border-color var(--dur-fast) var(--ease-out-expo),
+    transform var(--dur-fast) var(--ease-out-expo);
+}
+
+.terminal-jump-bottom:hover {
+  background-color: var(--glass-tint-strong);
+  color: var(--text-1);
+  border-color: var(--accent);
+  transform: translateY(-1px);
+}
+
+.terminal-jump-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--accent);
+  box-shadow: 0 0 8px var(--accent-glow);
+  animation: pano-pulse 1.6s ease-in-out infinite;
+}
+
+/* ---- spotlight shortcut pills & prefix hints --------------------------- */
+.spot-kbd {
+  flex: 0 0 auto;
+  align-self: center;
+  padding: 2px 6px;
+  border-radius: 5px;
+  background: var(--wash-1);
+  border: 1px solid var(--line-2);
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  font-weight: 500;
+  color: var(--text-3);
+  letter-spacing: 0.02em;
+}
+
+.spot-row.is-selected .spot-kbd {
+  background: var(--wash-2);
+  border-color: var(--line-3);
+  color: var(--text-1);
+}
+
+.spot-hints {
+  color: var(--text-4);
 }

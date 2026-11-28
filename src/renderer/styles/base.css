@@ -18,7 +18,8 @@ body,
 }
 
 body {
-  font-family: 'Segoe UI Variable Text', 'Segoe UI', system-ui, -apple-system, sans-serif;
+  font-family: 'Segoe UI Variable Text', 'Inter', 'Segoe UI', system-ui, -apple-system, sans-serif;
+  font-feature-settings: 'cv02', 'cv03', 'cv04', 'cv11';
   font-size: calc(13px * var(--ui-scale));
   color: var(--text-2);
   -webkit-font-smoothing: antialiased;

@@ -122,7 +122,7 @@
   --glass-edge: rgb(255 255 255 / 0.10);
   --glass-edge-strong: rgb(57 208 143 / 0.35);
   --glass-sheen: transparent;
-  --glass-sheen-fill: linear-gradient(180deg, transparent, transparent);
+  --glass-sheen-fill: linear-gradient(180deg, rgb(255 255 255 / 0.055) 0%, rgb(255 255 255 / 0.012) 22%, transparent 55%);
   --glass-grain: 0.04;
   --glass-blur-val: blur(18px) saturate(1.4) brightness(0.96);
   --glass-blur: var(--glass-blur-val);
@@ -134,7 +134,7 @@
   --ease-emphasized: cubic-bezier(0.2, 0, 0, 1);
   --ease-standard: cubic-bezier(0.2, 0, 0, 1);
   --focus: var(--accent-bright);
-  --font-mono: 'Cascadia Mono', Consolas, ui-monospace, monospace;
+  --font-mono: 'Cascadia Code', 'JetBrains Mono', 'Cascadia Mono', Consolas, ui-monospace, monospace;
   --dur-fast: 120ms;
   --dur-base: 200ms;
   --dur-slow: 320ms;
@@ -200,7 +200,7 @@
   --glass-edge: rgb(255 255 255 / 0.10);
   --glass-edge-strong: rgb(57 208 143 / 0.35);
   --glass-sheen: transparent;
-  --glass-sheen-fill: linear-gradient(180deg, transparent, transparent);
+  --glass-sheen-fill: linear-gradient(180deg, rgb(255 255 255 / 0.055) 0%, rgb(255 255 255 / 0.012) 22%, transparent 55%);
   --glass-blur-val: blur(18px) saturate(1.4) brightness(0.96);
   --glass-blur: var(--glass-blur-val);
 
@@ -243,7 +243,7 @@
   --glass-edge: rgb(255 255 255 / 0.38);
   --glass-edge-strong: rgb(255 255 255 / 0.75);
   --glass-sheen: transparent;
-  --glass-sheen-fill: linear-gradient(180deg, transparent, transparent);
+  --glass-sheen-fill: linear-gradient(180deg, rgb(255 255 255 / 0.14) 0%, rgb(191 240 255 / 0.035) 26%, transparent 58%);
   --glass-blur-val: blur(28px) saturate(1.7) brightness(1.08);
   --glass-blur: var(--glass-blur-val);
 
@@ -295,7 +295,7 @@
   --glass-edge: rgb(255 255 255 / 0.16);
   --glass-edge-strong: rgb(255 255 255 / 0.45);
   --glass-sheen: transparent;
-  --glass-sheen-fill: linear-gradient(180deg, transparent, transparent);
+  --glass-sheen-fill: linear-gradient(180deg, rgb(255 255 255 / 0.09) 0%, rgb(167 139 250 / 0.028) 26%, transparent 58%);
   --glass-blur-val: blur(24px) saturate(1.85) brightness(1.02);
   --glass-blur: var(--glass-blur-val);
 
@@ -375,7 +375,7 @@
   --glass-edge: rgb(15 23 42 / 0.12);
   --glass-edge-strong: rgb(14 159 110 / 0.4);
   --glass-sheen: transparent;
-  --glass-sheen-fill: linear-gradient(180deg, transparent, transparent);
+  --glass-sheen-fill: linear-gradient(180deg, rgb(255 255 255 / 0.55) 0%, rgb(255 255 255 / 0.14) 24%, transparent 55%);
   --glass-grain: 0.02;
   --glass-blur-val: blur(18px) saturate(1.2) brightness(1.02);
   --glass-blur: var(--glass-blur-val);

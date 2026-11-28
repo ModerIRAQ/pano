@@ -23,7 +23,8 @@ import { LAYOUT_SPRING, REDUCED_GLIDE, usePopoverTransition } from '@renderer/mo
 import { AgentLogFlyout } from './flyouts/AgentLogFlyout'
 
 export function AgentCapsule(): JSX.Element {
-  const settings = useStore((s) => s.settings)
+  const railPinned = useStore((s) => s.settings.railPinned)
+  const isAiBarVisible = useStore((s) => s.settings.isAiBarVisible)
   const promptText = useStore((s) => s.promptText)
   const isProcessing = useStore((s) => s.isProcessing)
   const flyout = useStore((s) => s.flyout)
@@ -51,7 +52,7 @@ export function AgentCapsule(): JSX.Element {
    */
   const railHidden = useStore((s) => s.railHidden)
   const keymap = useStore((s) => s.keymap)
-  const railOpen = flyout === 'workspace' || (settings.railPinned && !railHidden)
+  const railOpen = flyout === 'workspace' || (railPinned && !railHidden)
   const railShortcut = formatCombo(keymap.toggleWorkspaceRail ?? 'ctrl+shift+e')
   const toggleWorkspaceRail = useCallback((): void => {
     useStore.getState().toggleWorkspaceRail()
@@ -63,8 +64,8 @@ export function AgentCapsule(): JSX.Element {
    * after it was just docked.
    */
   useEffect(() => {
-    if (settings.railPinned) useStore.getState().setRailHidden(false)
-  }, [settings.railPinned])
+    if (railPinned) useStore.getState().setRailHidden(false)
+  }, [railPinned])
 
   const selectedWorkspace = workspaces.find((w) => w.uid === selectedWorkspaceUid)
 
@@ -85,7 +86,7 @@ export function AgentCapsule(): JSX.Element {
    * `POPOVER_SPRING`) landed at a different time than the panes and read as
    * two unrelated motions — the same desync the rail toggle once had.
    */
-  const visible = settings.isAiBarVisible
+  const visible = isAiBarVisible
   const reduced = useReducedMotion()
   const y = useMotionValue(visible ? 0 : 96)
   const opacity = useMotionValue(visible ? 1 : 0)

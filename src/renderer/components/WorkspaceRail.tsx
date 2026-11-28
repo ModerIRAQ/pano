@@ -74,8 +74,14 @@ export function WorkspaceRail(): JSX.Element | null {
   const selectWorkspace = useStore((s) => s.selectWorkspace)
   const setFlyout = useStore((s) => s.setFlyout)
   const pushToast = useStore((s) => s.pushToast)
-  const panes = useStore((s) => s.panes)
-  const paneOrder = useStore((s) => s.paneOrder)
+  const paneMetaKey = useStore((s) =>
+    s.paneOrder
+      .map((uid) => {
+        const p = s.panes[uid]
+        return p ? `${uid}:${p.workspaceUid ?? ''}:${p.kind}:${p.nickname}:${p.title}:${p.shellName}:${p.url}` : ''
+      })
+      .join('\n')
+  )
   const pinned = useStore((s) => s.settings.railPinned)
   const remoteServers = useStore((s) => s.settings.remoteServers)
   const forwards = useStore((s) => s.forwards)
@@ -352,6 +358,8 @@ export function WorkspaceRail(): JSX.Element | null {
    * skipped — the same rule `selectAllPanes` uses.
    */
   const counts = useMemo(() => {
+    void paneMetaKey
+    const { panes, paneOrder } = useStore.getState()
     const tally = new Map<string, number>()
     for (const uid of paneOrder) {
       const pane = panes[uid]
@@ -359,7 +367,7 @@ export function WorkspaceRail(): JSX.Element | null {
       tally.set(pane.workspaceUid, (tally.get(pane.workspaceUid) ?? 0) + 1)
     }
     return tally
-  }, [panes, paneOrder])
+  }, [paneMetaKey])
 
   /*
    * A one-line live preview per workspace: the frontmost pane's own name — a
@@ -369,6 +377,8 @@ export function WorkspaceRail(): JSX.Element | null {
    * which moves to the tooltip. Workspaces with no panes keep the path.
    */
   const previews = useMemo(() => {
+    void paneMetaKey
+    const { panes, paneOrder } = useStore.getState()
     const first = new Map<string, { label: string; kind: string }>()
     for (const uid of paneOrder) {
       const pane = panes[uid]
@@ -380,7 +390,7 @@ export function WorkspaceRail(): JSX.Element | null {
       first.set(pane.workspaceUid, { label: (label || '').trim(), kind: pane.kind })
     }
     return first
-  }, [panes, paneOrder])
+  }, [paneMetaKey])
 
   const addWorkspace = async (): Promise<void> => {
     const path = await window.pano.settings.pickFolder()

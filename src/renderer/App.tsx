@@ -14,6 +14,7 @@
  */
 import { Suspense, lazy, useEffect, useState } from 'react'
 import { AnimatePresence } from 'motion/react'
+import { useShallow } from 'zustand/react/shallow'
 import { useStore } from '@renderer/state/store'
 import { usePaneLayout } from './hooks/usePaneLayout'
 import { useKeyboard } from './hooks/useKeyboard'
@@ -21,37 +22,87 @@ import { usePushEvents } from './hooks/usePushEvents'
 import { WorkspaceCanvas } from './components/WorkspaceCanvas'
 import { TitleBar } from './components/TitleBar'
 import { AgentCapsule } from './components/AgentCapsule'
-const FirstRunTour = lazy(() =>
-  import('./components/FirstRunTour').then((m) => ({ default: m.FirstRunTour }))
-)
-import { WorkspaceCarousel } from './components/WorkspaceCarousel'
-import { WorkspaceRail } from './components/WorkspaceRail'
-import { Landing } from './components/Landing'
-import { Spotlight } from './components/Spotlight'
-import { AgentDial } from './components/AgentDial'
 import { ConfirmDialog } from './components/ConfirmDialog'
-import { ToolMissingDialog } from './components/ToolMissingDialog'
-import { RemoteWorkspaceDialog } from './components/RemoteWorkspaceDialog'
-import { PortForwardDialog } from './components/PortForwardDialog'
-const WhatsNewDialog = lazy(() =>
-  import('./components/WhatsNewDialog').then((m) => ({ default: m.WhatsNewDialog }))
-)
 import { UpdateToast } from './components/UpdateToast'
 import { Toasts } from './components/Toasts'
 import { BootSplash } from './components/BootSplash'
 
-/** The splash owns the first beat of the launch even when boot is instant. */
-const SPLASH_MIN_MS = 1150
+const FirstRunTour = lazy(() =>
+  import('./components/FirstRunTour').then((m) => ({ default: m.FirstRunTour }))
+)
+const WhatsNewDialog = lazy(() =>
+  import('./components/WhatsNewDialog').then((m) => ({ default: m.WhatsNewDialog }))
+)
+const WorkspaceRail = lazy(() =>
+  import('./components/WorkspaceRail').then((m) => ({ default: m.WorkspaceRail }))
+)
+const WorkspaceCarousel = lazy(() =>
+  import('./components/WorkspaceCarousel').then((m) => ({ default: m.WorkspaceCarousel }))
+)
+const Landing = lazy(() =>
+  import('./components/Landing').then((m) => ({ default: m.Landing }))
+)
+const Spotlight = lazy(() =>
+  import('./components/Spotlight').then((m) => ({ default: m.Spotlight }))
+)
+const AgentDial = lazy(() =>
+  import('./components/AgentDial').then((m) => ({ default: m.AgentDial }))
+)
+const ToolMissingDialog = lazy(() =>
+  import('./components/ToolMissingDialog').then((m) => ({ default: m.ToolMissingDialog }))
+)
+const RemoteWorkspaceDialog = lazy(() =>
+  import('./components/RemoteWorkspaceDialog').then((m) => ({ default: m.RemoteWorkspaceDialog }))
+)
+const PortForwardDialog = lazy(() =>
+  import('./components/PortForwardDialog').then((m) => ({ default: m.PortForwardDialog }))
+)
+
+/** The splash owns a brief opening beat even when boot is instant. */
+const SPLASH_MIN_MS = 350
+
+/** Keep lazy overlays unparsed until their first activation, then keep mounted for exit springs. */
+function useLatched(active: boolean): boolean {
+  const [latched, setLatched] = useState(active)
+  useEffect(() => {
+    if (active) setLatched(true)
+  }, [active])
+  return latched || active
+}
 
 export function App(): JSX.Element {
   const ready = useStore((s) => s.ready)
-  const workspaces = useStore((s) => s.workspaces)
-  const settings = useStore((s) => s.settings)
+  const hasWorkspaces = useStore((s) => s.workspaces.length > 0)
+  const settings = useStore(
+    useShallow((s) => ({
+      theme: s.settings.theme,
+      blurEffect: s.settings.blurEffect,
+      shadows: s.settings.shadows,
+      highContrast: s.settings.highContrast,
+      reduceMotion: s.settings.reduceMotion,
+      toolCornerRadius: s.settings.toolCornerRadius,
+      toolOpacity: s.settings.toolOpacity,
+      gridPadding: s.settings.gridPadding,
+      gridGap: s.settings.gridGap,
+      uiScale: s.settings.uiScale,
+      glassPanes: s.settings.glassPanes,
+      systemBackdrop: s.settings.systemBackdrop,
+      autoHideTitleBar: s.settings.autoHideTitleBar,
+      railPinned: s.settings.railPinned
+    }))
+  )
   const systemBackdrop = useStore((s) => s.systemBackdrop)
   const nativeCaption = useStore((s) => s.nativeCaption)
   const isDev = useStore((s) => s.isDev)
   const railHidden = useStore((s) => s.railHidden)
   const flyout = useStore((s) => s.flyout)
+
+  const mountSpotlight = useLatched(useStore((s) => s.spotlightOpen))
+  const mountAgentDial = useLatched(useStore((s) => s.agentDialOpen))
+  const mountRemoteDialog = useLatched(useStore((s) => Boolean(s.remoteDialog)))
+  const mountPortForward = useLatched(useStore((s) => Boolean(s.portForwardDialog)))
+  const mountCarousel = useLatched(useStore((s) => s.workspacePeek !== null))
+  const mountToolMissing = useLatched(useStore((s) => Boolean(s.toolMissing)))
 
   usePaneLayout()
   useKeyboard()
@@ -87,7 +138,7 @@ export function App(): JSX.Element {
   // The landing owns a machine with no workspaces: the first one is created by
   // the user's own first action, and main builds one lazily only when a pane
   // needs a home.
-  const landing = ready && workspaces.length === 0
+  const landing = ready && !hasWorkspaces
 
   /*
    * The OS shows the *page* title, not the BrowserWindow option, in Alt-Tab and
@@ -202,23 +253,35 @@ export function App(): JSX.Element {
           workspaces to list, so neither it nor the carousel render there.
         */}
         {!landing && (flyout === 'workspace' || (settings.railPinned && !railHidden)) && (
-          <WorkspaceRail key="rail" />
+          <Suspense key="rail" fallback={null}>
+            <WorkspaceRail />
+          </Suspense>
         )}
       </AnimatePresence>
-      {!landing && <WorkspaceCarousel />}
+      {!landing && mountCarousel && (
+        <Suspense fallback={null}>
+          <WorkspaceCarousel />
+        </Suspense>
+      )}
       <TitleBar />
       {!landing && <AgentCapsule />}
-      <AnimatePresence>{landing && <Landing key="landing" />}</AnimatePresence>
+      <AnimatePresence>
+        {landing && (
+          <Suspense key="landing" fallback={null}>
+            <Landing />
+          </Suspense>
+        )}
+      </AnimatePresence>
       <AnimatePresence>{showSplash && <BootSplash key="splash" />}</AnimatePresence>
       <Toasts />
       <UpdateToast />
-      <Spotlight />
-      <AgentDial />
-      <ToolMissingDialog />
       <ConfirmDialog />
-      <RemoteWorkspaceDialog />
-      <PortForwardDialog />
       <Suspense fallback={null}>
+        {mountSpotlight && <Spotlight />}
+        {mountAgentDial && <AgentDial />}
+        {mountToolMissing && <ToolMissingDialog />}
+        {mountRemoteDialog && <RemoteWorkspaceDialog />}
+        {mountPortForward && <PortForwardDialog />}
         <WhatsNewDialog />
         {/* The tour sits above everything, so the scrim covers the whole app. */}
         <FirstRunTour />

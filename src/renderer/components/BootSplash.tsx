@@ -46,8 +46,8 @@ export function BootSplash(): JSX.Element {
     <motion.div
       className="boot-splash"
       initial={{ opacity: 1 }}
-      exit={{ opacity: 0, scale: 1.06, filter: 'blur(10px)' }}
-      transition={{ duration: 0.45, ease: EASE.standard }}
+      exit={{ opacity: 0, scale: 1.03 }}
+      transition={{ duration: 0.28, ease: EASE.standard }}
       role="status"
       aria-label="Pano is starting"
     >

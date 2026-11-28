@@ -16,6 +16,12 @@ import type { SpotlightRow } from '@shared/types'
 import { ToolIcon } from './ToolIcon'
 import { useStore } from '@renderer/state/store'
 import { EASE, STAGGER, useMotionEnabled } from '@renderer/motion/springs'
+import {
+  isDirectUrlQuery,
+  matchesSpotlightPrefix,
+  parseSpotlightPrefix,
+  shortcutForSpotlightId
+} from '@renderer/util/spotlightHelpers'
 
 const MAX_ROWS = 50
 
@@ -33,6 +39,7 @@ export function Spotlight(): JSX.Element {
   const setSpotlightQuery = useStore((s) => s.setSpotlightQuery)
   const pushToast = useStore((s) => s.pushToast)
   const showUndetectedAgents = useStore((s) => s.settings.showUndetectedAgents)
+  const keymap = useStore((s) => s.keymap)
 
   const [rows, setRows] = useState<SpotlightRow[]>([])
   const [selected, setSelected] = useState(0)
@@ -48,9 +55,26 @@ export function Spotlight(): JSX.Element {
     if (!open) return
     const seq = ++requestSeq.current
     let cancelled = false
-    void window.pano.spotlight.rank(query).then((result) => {
+    const { filterGroup, cleanQuery } = parseSpotlightPrefix(query)
+    const directUrl = isDirectUrlQuery(query)
+    void window.pano.spotlight.rank(cleanQuery).then((result: SpotlightRow[]) => {
       if (cancelled || seq !== requestSeq.current) return
-      const capped = result.slice(0, MAX_ROWS)
+      const filtered = result.filter((row: SpotlightRow) => matchesSpotlightPrefix(row, filterGroup))
+      const finalRows: SpotlightRow[] = directUrl
+        ? [
+            {
+              id: `__open_url__:${directUrl}`,
+              name: 'Open URL in new Browser',
+              description: directUrl,
+              group: 'Action',
+              sectionTitle: '',
+              isSectionStart: false,
+              titleRuns: [{ text: 'Open URL in new Browser', isMatch: true }]
+            },
+            ...filtered
+          ]
+        : filtered
+      const capped = finalRows.slice(0, MAX_ROWS)
       setRows(capped)
       setSelected(0)
     })
@@ -89,6 +113,17 @@ export function Spotlight(): JSX.Element {
   const run = useCallback(
     (row: SpotlightRow | undefined) => {
       if (!row) return
+      if (row.id.startsWith('__open_url__:')) {
+        const url = row.id.slice('__open_url__:'.length)
+        setSpotlight(false)
+        void window.pano.panes
+          .add({ kind: 'Browser', url })
+          .then((pane) => {
+            if (pane) useStore.getState().addPane(pane)
+          })
+          .catch((err: Error) => pushToast('error', err.message))
+        return
+      }
       void window.pano.spotlight.record(row.id)
       setSpotlight(false)
       // The main process performs the action and pushes any follow-up command.
@@ -256,13 +291,10 @@ export function Spotlight(): JSX.Element {
                             )}
                           </span>
                           {row.description && <span className="spot-desc">{row.description}</span>}
-                          {/*
-                            The group badge, on the right of the row.
-                            Without it every row reads as "Title — subtitle" and
-                            there is no way to tell a workspace command from a
-                            pane command without reading each one. Cheap to render,
-                            and it is what makes the list scannable.
-                          */}
+                          {(() => {
+                            const kbd = shortcutForSpotlightId(row.id, keymap)
+                            return kbd ? <kbd className="spot-kbd">{kbd}</kbd> : null
+                          })()}
                           {row.group && <span className="spot-group">{row.group}</span>}
                         </motion.button>
                       ))}
@@ -279,6 +311,9 @@ export function Spotlight(): JSX.Element {
               </span>
               <span>
                 <kbd>↵</kbd> run
+              </span>
+              <span className="spot-hints">
+                <kbd>@</kbd> panes · <kbd>/</kbd> workspaces · <kbd>&gt;</kbd> commands
               </span>
               <span className="spot-count">{rows.length} result{rows.length === 1 ? '' : 's'}</span>
             </footer>
