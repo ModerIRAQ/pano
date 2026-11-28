@@ -300,7 +300,7 @@ jobs:
           dist/*.exe
           update-manifest.json
         body_path: release-notes.md
-        generate_release_notes: true
+        generate_release_notes: false
 
     - name: Push installer to VPS
       if: github.repository == 'ModerIRAQ/pano' && env.HAS_VPS_DEPLOY == 'true'

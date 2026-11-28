@@ -4,10 +4,12 @@ import {
   getAllChangelogs,
   getChangelogForVersion,
   getLatestChangelog,
-  normalizeVersion
+  normalizeVersion,
+  resolveReleaseForDialog
 } from '../src/shared/changelog'
 import { builtInCommands, electronCommands } from '../src/main/spotlight'
 import {
+  buildChangelogEntry,
   categorizeCommits,
   generateMarkdownNotes
 } from '../scripts/generate-release-notes.mjs'
@@ -181,5 +183,69 @@ describe('First-run and update startup detection lifecycle', () => {
     const run4 = handleStartup('0.0.19')
     expect(run4.triggeredModal).toBe(false) // Does NOT show again!
     expect(run4.lastSeenStored).toBe('0.0.19')
+  })
+})
+
+describe('What\'s New dialog resolution and release note generation', () => {
+  it('never falls back to an older release when resolving an unknown installed version', () => {
+    const unknown = resolveReleaseForDialog('0.2.99')
+    expect(unknown.version).toBe('0.2.99')
+    expect(unknown.highlights.length).toBeGreaterThan(0)
+
+    const curated = resolveReleaseForDialog('v0.1.8')
+    expect(curated.version).toBe('0.1.8')
+    expect(curated.highlights.some((h) => h.title.includes('Remote Folder'))).toBe(true)
+  })
+
+  it('includes bug fixes in highlights for fix-only releases', () => {
+    const categorized = categorizeCommits([
+      {
+        hash: '111aaaa',
+        subject: 'fix(terminal): Preserve scrollback position — Keep tail visible across workspace switches',
+        author: 'ModerIRAQ'
+      }
+    ])
+    const entry = buildChangelogEntry('0.2.5', 'November 2026', categorized)
+    expect(entry).not.toBeNull()
+    expect(entry?.highlights.length).toBe(1)
+    expect(entry?.highlights[0].title).toBe('Preserve scrollback position')
+    expect(entry?.highlights[0].description).toBe('Keep tail visible across workspace switches')
+    expect(entry?.tagline).toBe('Bug fixes and stability improvements.')
+  })
+
+  it('prioritizes user-facing commits over ci/docs/test commits and supports empty fallback', () => {
+    const mixed = categorizeCommits([
+      {
+        hash: '222bbbb',
+        subject: 'ci(discord): automate release changelog announcements',
+        author: 'ModerIRAQ'
+      },
+      {
+        hash: '333cccc',
+        subject: 'feat(ui): Redesigned Settings inspector — Unclipped panels and theme-aware model picker',
+        author: 'ModerIRAQ'
+      }
+    ])
+    const mixedEntry = buildChangelogEntry('0.2.6', 'November 2026', mixed)
+    expect(mixedEntry?.highlights).toHaveLength(1)
+    expect(mixedEntry?.highlights[0].title).toBe('Redesigned Settings inspector')
+    expect(mixedEntry?.tagline).not.toBe(mixedEntry?.highlights[0].title)
+
+    const ciOnly = categorizeCommits([
+      {
+        hash: '444dddd',
+        subject: 'ci(discord): automate release changelog announcements via webhook',
+        author: 'ModerIRAQ'
+      }
+    ])
+    const ciEntry = buildChangelogEntry('0.2.2', 'November 2026', ciOnly)
+    expect(ciEntry?.highlights.length).toBe(1)
+    expect(ciEntry?.highlights[0].title).toContain('Automate release changelog announcements')
+
+    const empty = categorizeCommits([])
+    expect(buildChangelogEntry('0.2.7', 'November 2026', empty)).toBeNull()
+    const fallback = buildChangelogEntry('0.2.7', 'November 2026', empty, { fallbackIfEmpty: true })
+    expect(fallback?.version).toBe('0.2.7')
+    expect(fallback?.highlights.length).toBeGreaterThan(0)
   })
 })

@@ -397,6 +397,30 @@ export function getLatestChangelog(): ChangelogRelease {
 }
 
 /**
+ * Resolves the release entry for the What's New dialog without falling back
+ * to an older version's copy when the installed version is unindexed.
+ */
+export function resolveReleaseForDialog(version?: string): ChangelogRelease {
+  const normalized = version ? normalizeVersion(version) : ''
+  if (!normalized) return getLatestChangelog()
+  const exact = getChangelogForVersion(normalized)
+  if (exact) return exact
+  return {
+    version: normalized,
+    date: '',
+    tagline: 'Latest improvements and refinements installed.',
+    highlights: [
+      {
+        title: 'Up to date',
+        description: `You are running Pano v${normalized}.`,
+        icon: 'sparkles'
+      }
+    ],
+    sections: []
+  }
+}
+
+/**
  * Returns all changelog releases in reverse chronological order.
  */
 export function getAllChangelogs(): ChangelogRelease[] {

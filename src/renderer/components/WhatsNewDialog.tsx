@@ -10,9 +10,8 @@ import { AnimatePresence, motion } from 'motion/react'
 import { Sparkles, X, Bot, LayoutGrid, Terminal, RefreshCw, ShieldCheck } from 'lucide-react'
 import { useStore } from '@renderer/state/store'
 import {
-  getChangelogForVersion,
-  getLatestChangelog,
   normalizeVersion,
+  resolveReleaseForDialog,
   type ChangelogRelease
 } from '@shared/changelog'
 import { EASE } from '@renderer/motion/springs'
@@ -71,7 +70,7 @@ export function WhatsNewDialog(): JSX.Element {
   }, [isOpen, dismissWhatsNew])
 
   const release: ChangelogRelease = useMemo(
-    () => getChangelogForVersion(targetVersion || appVersion || undefined) || getLatestChangelog(),
+    () => resolveReleaseForDialog(targetVersion || appVersion || undefined),
     [targetVersion, appVersion]
   )
   const highlights = release.highlights.slice(0, MAX_HIGHLIGHTS)

@@ -273,12 +273,71 @@ function formatReleaseDate(isoDate) {
 }
 
 function truncate(text, max) {
-  return text.length <= max ? text : `${text.slice(0, max - 1).trimEnd()}…`
+  if (text.length <= max) return text
+  const sliced = text.slice(0, max - 1)
+  const lastSpace = sliced.lastIndexOf(' ')
+  if (lastSpace > Math.floor(max * 0.6)) {
+    return `${sliced.slice(0, lastSpace).trimEnd()}…`
+  }
+  return `${sliced.trimEnd()}…`
 }
 
-function buildChangelogEntry(version, dateStr, categorized) {
+function isInternalOnlyCommit(raw) {
+  return /^(ci|test|docs|chore|build|style)(\([^)]+\))?:/i.test(String(raw ?? '').trim())
+}
+
+function splitHighlight(text) {
+  const clean = String(text ?? '').trim()
+  const emDash = clean.indexOf(' — ')
+  const hyphen = clean.indexOf(' - ')
+  const sepIdx = emDash !== -1 ? emDash : hyphen
+  if (sepIdx > 0) {
+    const title = clean.slice(0, sepIdx).trim()
+    const description = clean.slice(sepIdx + 3).trim()
+    if (title && description) {
+      return {
+        title: truncate(title, 56),
+        description: truncate(description, 120)
+      }
+    }
+  }
+  return {
+    title: truncate(clean, 64),
+    description: ''
+  }
+}
+
+const CATEGORY_SUMMARY_LABELS = {
+  features: 'new features',
+  agents: 'AI agents & tools',
+  ui: 'UI & workspace polish',
+  fixes: 'bug fixes',
+  system: 'performance & reliability'
+}
+
+function buildTagline(categorized, totalItems) {
+  if (totalItems === 0) return 'Maintenance update and stability improvements.'
+  const active = ['features', 'agents', 'ui', 'fixes', 'system'].filter(
+    (key) => categorized[key].items.length > 0
+  )
+  if (active.length === 1) {
+    const only = active[0]
+    if (only === 'fixes') return 'Bug fixes and stability improvements.'
+    if (only === 'system') return 'Performance and reliability improvements.'
+    const label = CATEGORY_SUMMARY_LABELS[only]
+    return `${label[0].toUpperCase()}${label.slice(1)} in this release.`
+  }
+  const labels = active.map((key) => CATEGORY_SUMMARY_LABELS[key])
+  if (labels.length === 2) {
+    const first = `${labels[0][0].toUpperCase()}${labels[0].slice(1)}`
+    return `${first} and ${labels[1]} in this release.`
+  }
+  const first = `${labels[0][0].toUpperCase()}${labels[0].slice(1)}`
+  return `${first}, ${labels[1]}, and ${labels[2]} in this release.`
+}
+
+export function buildChangelogEntry(version, dateStr, categorized, options = {}) {
   const sections = []
-  const highlightPool = []
   let totalItems = 0
 
   for (const key of ['agents', 'features', 'ui', 'fixes', 'system']) {
@@ -286,12 +345,6 @@ function buildChangelogEntry(version, dateStr, categorized) {
     const items = categorized[key].items
     totalItems += items.length
     if (items.length === 0) continue
-
-    if (key !== 'fixes' && key !== 'system') {
-      for (const item of items) {
-        highlightPool.push({ item, icon: meta.icon })
-      }
-    }
 
     sections.push({
       title: meta.title,
@@ -303,19 +356,46 @@ function buildChangelogEntry(version, dateStr, categorized) {
     })
   }
 
-  if (totalItems === 0) return null
+  if (totalItems === 0) {
+    if (options.fallbackIfEmpty) {
+      return {
+        version,
+        date: dateStr,
+        tagline: 'Maintenance update and stability improvements.',
+        highlights: [
+          {
+            title: 'Maintenance & Reliability',
+            description: 'Under-the-hood refinements for this release.',
+            icon: 'refresh'
+          }
+        ],
+        sections: []
+      }
+    }
+    return null
+  }
 
-  const highlights = highlightPool.slice(0, MAX_HIGHLIGHTS).map(({ item, icon }) => ({
-    title: truncate(item.text, 64),
-    description: '',
-    icon
-  }))
+  const userPool = []
+  const fallbackPool = []
+  for (const key of ['features', 'agents', 'ui', 'fixes', 'system']) {
+    const meta = CATEGORY_META[key]
+    for (const item of categorized[key].items) {
+      const entry = { item, icon: meta.icon }
+      if (isInternalOnlyCommit(item.raw)) {
+        fallbackPool.push(entry)
+      } else {
+        userPool.push(entry)
+      }
+    }
+  }
 
-  const headline = categorized.features.items[0] ?? categorized.agents.items[0] ?? categorized.ui.items[0]
-  const tagline = headline
-    ? `${truncate(headline.text, 96)}${totalItems > 1 ? ` — plus ${totalItems - 1} more change${totalItems > 2 ? 's' : ''}.` : ''}`
-    : `${totalItems} fix${totalItems > 1 ? 'es' : ''} and internal refinement${totalItems > 1 ? 's' : ''}.`
+  const chosen = userPool.length > 0 ? userPool : fallbackPool
+  const highlights = chosen.slice(0, MAX_HIGHLIGHTS).map(({ item, icon }) => {
+    const { title, description } = splitHighlight(item.text)
+    return { title, description, icon }
+  })
 
+  const tagline = buildTagline(categorized, totalItems)
   return { version, date: dateStr, tagline, highlights, sections }
 }
 
@@ -323,7 +403,12 @@ export function generateChangelogTs(targetVer, prevTag) {
   // Collect release ranges: the release being cut, then consecutive tag pairs.
   const ranges = []
   const today = formatReleaseDate(new Date().toISOString())
-  ranges.push({ version: targetVer, range: prevTag ? `${prevTag}..HEAD` : 'HEAD', date: today })
+  ranges.push({
+    version: targetVer,
+    range: prevTag ? `${prevTag}..HEAD` : 'HEAD',
+    date: today,
+    isCurrent: true
+  })
 
   // Limit history to the same version series as the release being cut so a
   // stale pre-beta tag (e.g. v1.0.7) can never outrank the current series.
@@ -340,13 +425,20 @@ export function generateChangelogTs(targetVer, prevTag) {
     const older = tags[i + 1]
     if (newer === `v${targetVer}`) continue
     const tagDate = formatReleaseDate(run(`git log -1 --format=%cs ${newer}`))
-    ranges.push({ version: newer.replace(/^v/, ''), range: `${older}..${newer}`, date: tagDate })
+    ranges.push({
+      version: newer.replace(/^v/, ''),
+      range: `${older}..${newer}`,
+      date: tagDate,
+      isCurrent: false
+    })
   }
 
   const entries = []
-  for (const { version, range, date } of ranges) {
+  for (const { version, range, date, isCurrent } of ranges) {
     const commits = parseCommitRange(range)
-    const entry = buildChangelogEntry(version, date, categorizeCommits(commits))
+    const entry = buildChangelogEntry(version, date, categorizeCommits(commits), {
+      fallbackIfEmpty: isCurrent
+    })
     if (entry) entries.push(entry)
   }
 
