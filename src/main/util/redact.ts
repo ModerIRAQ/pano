@@ -48,15 +48,17 @@ const RULES: Rule[] = [
   // the closing quote survives.
   {
     name: 'key-value',
-    test: /(\b(?:api[_-]?key|apikey|access[_-]?token|refresh[_-]?token|auth[_-]?token|token|secret|password|passwd|pwd|cookie)\b"?\s*[:=]\s*"?)([^\s",;}]+)/gi,
+    test: /(\b(?:api[_-]?key|apikey|xi-api-key|x-goog-api-key|access[_-]?token|refresh[_-]?token|auth[_-]?token|token|secret|password|passwd|pwd|cookie)\b"?\s*[:=]\s*"?)([^\s",;}]+)/gi,
     prefixGroup: 1
   },
+  // Query-string `?key=...` / `&key=...` (e.g. Google Live WebSocket / REST URLs).
+  { name: 'query-key', test: /([?&]key=)[^&#\s"'<>]+/gi, prefixGroup: 1 },
   // `Authorization: Bearer <token>` — the header form.
   { name: 'bearer', test: /\b(Bearer\s+)[A-Za-z0-9\-._~+/]+=*/gi, prefixGroup: 1 },
   // JWTs, wherever they appear.
   { name: 'jwt', test: /\beyJ[A-Za-z0-9_-]{4,}\.[A-Za-z0-9_-]{4,}\.[A-Za-z0-9_-]*/g },
-  // Provider keys with recognisable prefixes.
-  { name: 'sk-key', test: /\bsk-[A-Za-z0-9_-]{8,}/g },
+  // Provider keys with recognisable prefixes (OpenAI/OpenRouter sk-, ElevenLabs sk_, Groq gsk_).
+  { name: 'sk-key', test: /\b(?:sk-|sk_|gsk_)[A-Za-z0-9_-]{8,}/g },
   // GitHub tokens: ghp_, gho_, ghu_, ghs_, ghr_, github_pat_.
   { name: 'github-token', test: /\b(?:ghp|gho|ghu|ghs|ghr)_[A-Za-z0-9]{16,}\b/g },
   { name: 'github-pat', test: /\bgithub_pat_[A-Za-z0-9_]{20,}\b/g },

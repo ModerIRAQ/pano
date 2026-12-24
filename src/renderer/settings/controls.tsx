@@ -13,10 +13,11 @@
  *     `<select>` — the glass is paint, not mechanism. Screen readers, keyboard
  *     and Windows' own high-contrast handling all still work.
  */
-import { useId, useEffect, useState, type ReactNode } from 'react'
-import { motion } from 'motion/react'
-import { ChevronDown, RotateCcw } from 'lucide-react'
-import { useMotionEnabled } from '@renderer/motion/springs'
+import { useId, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { createPortal } from 'react-dom'
+import { AnimatePresence, motion } from 'motion/react'
+import { Check, RotateCcw } from 'lucide-react'
+import { EASE, useMotionEnabled } from '@renderer/motion/springs'
 import { useSettingsStore } from '@renderer/state/settingsStore'
 import { useStore } from '@renderer/state/store'
 import { actionLabel, comboFromEvent, findConflict, formatCombo, isBindable } from '@shared/keymap'
@@ -335,18 +336,309 @@ export function Select({
         title={label}
         description={help}
         control={
-          <span className="stg-select-wrap">
-            <select className="field" aria-label={label} value={value} onChange={(e) => onChange(e.target.value)}>
-              {options.map((option) => (
-                <option key={option.value} value={option.value}>
-                  {option.label}
-                </option>
-              ))}
-            </select>
-            <ChevronDown size={13} strokeWidth={1.75} aria-hidden />
-          </span>
+          <SmartDropdown
+            value={value}
+            options={options}
+            ariaLabel={label}
+            compact
+            onChange={onChange}
+          />
         }
       />
+    </div>
+  )
+}
+
+export interface DropdownOption {
+  value: string
+  label: string
+}
+
+/**
+ * Viewport- and card-aware glass dropdown rendered in a fixed portal.
+ *
+ * Measures available space inside `.stg-card` / viewport before painting:
+ *  - Opens downward when there is room below.
+ *  - Automatically flips upward (`top` placement) when close to the bottom edge,
+ *    clamping its list height to the available space so opening a dropdown NEVER
+ *    expands `.stg-content` or forces the user to scroll the settings page.
+ */
+export function SmartDropdown({
+  value,
+  displayValue,
+  placeholder = 'Select…',
+  options,
+  onChange,
+  ariaLabel,
+  searchable = false,
+  searchPlaceholder = 'Search…',
+  filterId,
+  allowCustom = false,
+  loading = false,
+  error = null,
+  emptyMessage,
+  countLabel,
+  compact = false,
+  disabled = false
+}: {
+  value: string
+  /** Optional custom label shown on the trigger button instead of matching option label. */
+  displayValue?: string
+  placeholder?: string
+  options: DropdownOption[]
+  onChange: (next: string) => void
+  ariaLabel?: string
+  searchable?: boolean
+  searchPlaceholder?: string
+  filterId?: string
+  /** When searchable, pressing Enter commits the typed query directly. */
+  allowCustom?: boolean
+  loading?: boolean
+  error?: string | null
+  emptyMessage?: string
+  countLabel?: string
+  compact?: boolean
+  disabled?: boolean
+}): JSX.Element {
+  const [open, setOpen] = useState(false)
+  const [query, setQuery] = useState('')
+  const triggerRef = useRef<HTMLButtonElement | null>(null)
+  const menuRef = useRef<HTMLDivElement | null>(null)
+  const inputRef = useRef<HTMLInputElement | null>(null)
+
+  const [pos, setPos] = useState<{
+    placement: 'top' | 'bottom'
+    left: number
+    width: number
+    top?: number
+    bottom?: number
+    listMaxHeight: number
+  } | null>(null)
+
+  const filtered = useMemo(() => {
+    if (!searchable || !query.trim()) return options
+    const q = query.toLowerCase()
+    return options.filter(
+      (o) => o.label.toLowerCase().includes(q) || o.value.toLowerCase().includes(q)
+    )
+  }, [options, query, searchable])
+
+  const measure = (): void => {
+    const trigger = triggerRef.current
+    if (!trigger) return
+    const rect = trigger.getBoundingClientRect()
+    const card = trigger.closest('.stg-card')
+    const cardRect = card?.getBoundingClientRect()
+    const boundTop = (cardRect ? Math.max(0, cardRect.top) : 0) + 12
+    const boundBottom = (cardRect ? Math.min(window.innerHeight, cardRect.bottom) : window.innerHeight) - 12
+    const boundLeft = (cardRect ? Math.max(0, cardRect.left) : 0) + 12
+    const boundRight = (cardRect ? Math.min(window.innerWidth, cardRect.right) : window.innerWidth) - 12
+
+    const spaceBelow = Math.max(0, boundBottom - rect.bottom - 8)
+    const spaceAbove = Math.max(0, rect.top - boundTop - 8)
+    const overhead = searchable ? 86 : 20
+    const estimatedList = Math.min(240, Math.max(1, filtered.length) * 32 + 8)
+    const desiredHeight = estimatedList + overhead
+
+    const placement: 'top' | 'bottom' =
+      spaceBelow < desiredHeight && spaceAbove > spaceBelow ? 'top' : 'bottom'
+    const available = placement === 'top' ? spaceAbove : spaceBelow
+    const listMaxHeight = Math.max(96, Math.min(240, Math.floor(available - overhead)))
+    const minWidth = searchable ? 310 : compact ? 210 : 220
+    const maxWidth = Math.max(200, boundRight - boundLeft)
+    const width = Math.min(maxWidth, Math.max(rect.width, minWidth))
+    const left = Math.max(boundLeft, Math.min(rect.left, boundRight - width))
+
+    if (placement === 'top') {
+      setPos({
+        placement: 'top',
+        left,
+        width,
+        bottom: Math.round(window.innerHeight - rect.top + 6),
+        listMaxHeight
+      })
+    } else {
+      setPos({
+        placement: 'bottom',
+        left,
+        width,
+        top: Math.round(rect.bottom + 6),
+        listMaxHeight
+      })
+    }
+  }
+
+  useLayoutEffect(() => {
+    if (!open) {
+      setPos(null)
+      return
+    }
+    setQuery('')
+    measure()
+    if (searchable) {
+      window.requestAnimationFrame(() => inputRef.current?.focus())
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open])
+
+  useEffect(() => {
+    if (!open) return
+    const onDown = (event: MouseEvent): void => {
+      const target = event.target as Node
+      if (triggerRef.current?.contains(target) || menuRef.current?.contains(target)) return
+      setOpen(false)
+    }
+    const onKey = (event: KeyboardEvent): void => {
+      if (event.key === 'Escape') {
+        event.stopPropagation()
+        setOpen(false)
+        triggerRef.current?.focus()
+      }
+    }
+    const onScroll = (event: Event): void => {
+      if (menuRef.current && event.target instanceof Node && menuRef.current.contains(event.target)) {
+        return
+      }
+      measure()
+    }
+    const onResize = (): void => measure()
+
+    window.addEventListener('mousedown', onDown)
+    window.addEventListener('keydown', onKey, true)
+    window.addEventListener('resize', onResize)
+    window.addEventListener('scroll', onScroll, true)
+    return () => {
+      window.removeEventListener('mousedown', onDown)
+      window.removeEventListener('keydown', onKey, true)
+      window.removeEventListener('resize', onResize)
+      window.removeEventListener('scroll', onScroll, true)
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open, filtered.length])
+
+  const selectedOption = options.find((o) => o.value === value)
+  const triggerText = displayValue ?? selectedOption?.label ?? (value || placeholder)
+  const isUp = pos?.placement === 'top'
+
+  return (
+    <div className={`stg-model${compact ? ' is-compact' : ''}`}>
+      <button
+        ref={triggerRef}
+        type="button"
+        disabled={disabled}
+        aria-label={ariaLabel}
+        aria-haspopup="listbox"
+        aria-expanded={open}
+        className={`stg-model-trigger${open ? ' is-open' : ''}`}
+        onClick={() => setOpen((prev) => !prev)}
+      >
+        <span>{triggerText}</span>
+        <motion.svg
+          viewBox="0 0 16 16"
+          width="14"
+          height="14"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth="1.8"
+          strokeLinecap="round"
+          animate={{ rotate: open ? 180 : 0 }}
+          transition={{ duration: 0.16, ease: EASE.out }}
+          aria-hidden
+        >
+          <path d="M4 6.5 8 10.5 12 6.5" />
+        </motion.svg>
+      </button>
+
+      {typeof document !== 'undefined' &&
+        createPortal(
+          <AnimatePresence>
+            {open && pos && (
+              <motion.div
+                ref={menuRef}
+                role="listbox"
+                className={`stg-model-menu stg-model-portal glass${isUp ? ' is-up' : ''}`}
+                style={{
+                  position: 'fixed',
+                  left: pos.left,
+                  width: pos.width,
+                  ...(pos.placement === 'top' ? { bottom: pos.bottom, top: 'auto' } : { top: pos.top, bottom: 'auto' }),
+                  transformOrigin: isUp ? 'bottom center' : 'top center'
+                }}
+                initial={{ opacity: 0, y: isUp ? 6 : -6, scale: 0.98 }}
+                animate={{ opacity: 1, y: 0, scale: 1 }}
+                exit={{ opacity: 0, y: isUp ? 4 : -4, scale: 0.98 }}
+                transition={{ type: 'spring', stiffness: 540, damping: 38 }}
+              >
+                {searchable && (
+                  <>
+                    <input
+                      ref={inputRef}
+                      id={filterId}
+                      className="field"
+                      autoFocus
+                      placeholder={searchPlaceholder}
+                      aria-label={searchPlaceholder}
+                      value={query}
+                      onChange={(e) => setQuery(e.target.value)}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter' && allowCustom) {
+                          e.preventDefault()
+                          onChange(query.trim())
+                          setOpen(false)
+                        }
+                      }}
+                    />
+                    <div className={`stg-model-count${error && options.length === 0 ? ' is-error' : ''}`}>
+                      {loading
+                        ? 'Loading…'
+                        : error && options.length === 0
+                          ? error
+                          : options.length === 0
+                            ? (emptyMessage ?? 'No options available.')
+                            : query
+                              ? `Showing ${filtered.length} of ${options.length}`
+                              : (countLabel ?? `${options.length} options`)}
+                    </div>
+                    {error && options.length > 0 && (
+                      <div className="stg-model-count is-error">{error}</div>
+                    )}
+                  </>
+                )}
+
+                <div className="stg-model-list" style={{ maxHeight: pos.listMaxHeight }}>
+                  {filtered.length === 0 ? (
+                    <div className="stg-model-empty">
+                      {allowCustom && query.trim()
+                        ? `Press Enter to use “${query.trim()}”`
+                        : 'No matches.'}
+                    </div>
+                  ) : (
+                    filtered.map((opt) => {
+                      const active = opt.value === value
+                      return (
+                        <button
+                          type="button"
+                          role="option"
+                          aria-selected={active}
+                          key={`${opt.value}-${opt.label}`}
+                          className={`stg-model-item${active ? ' is-selected' : ''}`}
+                          onClick={() => {
+                            onChange(opt.value)
+                            setOpen(false)
+                          }}
+                        >
+                          <span className="stg-model-item-label">{opt.label}</span>
+                          {active && <Check size={12.5} strokeWidth={2.5} className="stg-model-item-check" aria-hidden />}
+                        </button>
+                      )
+                    })
+                  )}
+                </div>
+              </motion.div>
+            )}
+          </AnimatePresence>,
+          document.body
+        )}
     </div>
   )
 }
@@ -464,6 +756,7 @@ const APP_THEME_PREVIEWS: Array<{
   wash: string
   accent: string
 }> = [
+  { value: 'carbon', label: 'Carbon Dark', base: '#000000', wash: 'rgb(50 145 255 / 0.28)', accent: '#ededed' },
   { value: 'obsidian', label: 'Smoked Obsidian', base: '#0b0f1d', wash: 'rgb(124 140 255 / 0.4)', accent: '#39d08f' },
   { value: 'crystal', label: 'Frosted Crystal', base: '#0c1634', wash: 'rgb(127 220 255 / 0.45)', accent: '#7fdcff' },
   { value: 'prismatic', label: 'Prismatic', base: '#150f33', wash: 'rgb(167 139 250 / 0.45)', accent: '#ff7ad9' },

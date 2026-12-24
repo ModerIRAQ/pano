@@ -127,7 +127,12 @@ export const PushChannels = {
   speechPartial: 'speech:partial',
   speechFinal: 'speech:final',
   speechState: 'speech:state',
-  remoteForwards: 'remote:forwards'
+  remoteForwards: 'remote:forwards',
+  liveState: 'live:state',
+  liveAudioOut: 'live:audioOut',
+  liveTtsSpeak: 'live:ttsSpeak',
+  liveInterruptPlayback: 'live:interruptPlayback',
+  liveTranscript: 'live:transcript'
 } as const
 
 /** Renderer -> main request channels. */
@@ -201,6 +206,25 @@ terminalCursor: 'pty:cursor',
   clipboardWrite: 'clipboard:write',
   clipboardRead: 'clipboard:read',
   speechToggle: 'speech:toggle',
+  sttFetchModels: 'stt:fetchModels',
+  sttSetApiKey: 'stt:setApiKey',
+  sttTranscribe: 'stt:transcribe',
+
+  liveFetchModels: 'live:fetchModels',
+  liveSetApiKey: 'live:setApiKey',
+  liveStart: 'live:start',
+  liveStop: 'live:stop',
+  liveSendAudio: 'live:sendAudio',
+  liveSendText: 'live:sendText',
+  liveInterrupt: 'live:interrupt',
+  liveChainedAudioTurn: 'live:chainedAudioTurn',
+  liveChainedTextTurn: 'live:chainedTextTurn',
+  livePlaybackEnded: 'live:playbackEnded',
+  liveTestTts: 'live:testTts',
+  liveTestBrain: 'live:testBrain',
+  liveFetchTtsModels: 'live:fetchTtsModels',
+  liveFetchTtsVoices: 'live:fetchTtsVoices',
+  liveStatus: 'live:status',
 
   updateCheck: 'update:check',
   updateInstall: 'update:install',

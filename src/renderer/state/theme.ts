@@ -152,6 +152,29 @@ export const TERMINAL_FONTS = [
  * still mirrors the Avalonia build.
  */
 const PANO_BY_APP_THEME: Record<string, TerminalThemeSpec> = {
+  carbon: {
+    background: '#0a0a0a',
+    foreground: '#ededed',
+    cursor: '#52a8ff',
+    cursorAccent: '#000000',
+    selectionBackground: '#262930',
+    black: '#111111',
+    red: '#ff6166',
+    green: '#46a758',
+    yellow: '#f5a623',
+    blue: '#52a8ff',
+    magenta: '#bf7af0',
+    cyan: '#50e3c2',
+    white: '#ededed',
+    brightBlack: '#666666',
+    brightRed: '#ff8085',
+    brightGreen: '#62c073',
+    brightYellow: '#ffb84d',
+    brightBlue: '#79bdff',
+    brightMagenta: '#d49eff',
+    brightCyan: '#79ffe1',
+    brightWhite: '#ffffff'
+  },
   obsidian: TERMINAL_THEMES.Pano,
   crystal: {
     background: '#0c1634',

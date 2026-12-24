@@ -24,6 +24,15 @@ import { SpeechService } from './speech'
 import type { NotifyRequest } from './notifications'
 import { tombstoneCatalogTool } from './settings'
 import { OpenRouterService } from './ai/openrouter'
+import { fetchExternalSttModels, transcribeWithExternalStt } from './live/stt'
+import { fetchGeminiLiveModels } from './live/geminiLive'
+import { fetchElevenLabsVoices, fetchExternalTtsModels, synthesizeExternalTts } from './live/tts'
+import {
+  isGoogleAiHost,
+  isOpenRouterHost,
+  MAX_TTS_TEST_CHARS,
+  parseHttpBaseUrl
+} from './live/urlGuard'
 import { protect } from './util/secureStorage'
 import { loadSshConfigHosts } from './remote/sshConfig'
 import { listWslDistros } from './remote/wsl'
@@ -437,6 +446,202 @@ export function registerIpc(deps: IpcDeps): void {
   on(InvokeChannels.clipboardRead, () => readClipboardContent())
   on(InvokeChannels.speechToggle, () => deps.speech.toggle())
 
+  // ---- external STT ------------------------------------------------------
+  on(InvokeChannels.sttSetApiKey, (payload: { providerId: string; apiKey: string }) =>
+    host.settings.setExternalSttApiKey(payload.providerId, payload.apiKey ?? '')
+  )
+  const resolveExternalSttKey = (provider: {
+    preset: string
+    baseUrl: string
+    encryptedApiKey: string
+  }): string => {
+    let key = host.settings.decryptSecret(provider.encryptedApiKey)
+    if (key) return key
+    if (isOpenRouterHost(provider.baseUrl)) {
+      const orProvider = host.settings.Settings.aiProviders.find(
+        (p) => p.encryptedApiKey && isOpenRouterHost(p.baseUrl)
+      )
+      if (orProvider) key = host.settings.apiKeyFor(orProvider)
+    } else if (isGoogleAiHost(provider.baseUrl)) {
+      const googleLive = host.settings.Settings.liveMode.nativeProviders.find(
+        (p) => p.providerType === 'google' && p.encryptedApiKey
+      )
+      if (googleLive) key = host.settings.decryptSecret(googleLive.encryptedApiKey)
+    }
+    return key
+  }
+
+  on(InvokeChannels.sttFetchModels, async (providerId: string) => {
+    const provider = host.settings.Settings.voice.externalSttProviders.find((p) => p.id === providerId)
+    if (!provider) return { models: [], error: 'STT provider not found.' }
+    const key = resolveExternalSttKey(provider)
+    const result = await fetchExternalSttModels(provider.baseUrl, key)
+    if (!result.error) provider.models = result.models
+    return result
+  })
+  on(InvokeChannels.sttTranscribe, async (payload: { wavBase64: string; providerId?: string }) => {
+    const voice = host.settings.Settings.voice
+    const targetId = payload.providerId || voice.activeExternalSttProviderId
+    const provider =
+      voice.externalSttProviders.find((p) => p.id === targetId) ?? voice.externalSttProviders[0]
+    if (!provider) return { ok: false, text: '', error: 'No External STT provider configured.' }
+    const key = resolveExternalSttKey(provider)
+    return transcribeWithExternalStt(provider, key, payload.wavBase64)
+  })
+
+  // ---- live mode ---------------------------------------------------------
+  on(
+    InvokeChannels.liveSetApiKey,
+    (
+      payload:
+        | { scope: 'native'; providerId: string; apiKey: string }
+        | { scope: 'chained-brain'; apiKey: string }
+        | { scope: 'chained-tts'; apiKey: string }
+    ) => {
+      if (payload.scope === 'native') {
+        return host.settings.setLiveApiKey(
+          { scope: 'native', providerId: payload.providerId },
+          payload.apiKey ?? ''
+        )
+      }
+      return host.settings.setLiveApiKey({ scope: payload.scope }, payload.apiKey ?? '')
+    }
+  )
+  on(
+    InvokeChannels.liveFetchModels,
+    async (payload: { scope: 'native'; providerId: string } | { scope: 'chained-brain' }) => {
+      if (payload.scope === 'native') {
+        const provider = host.settings.Settings.liveMode.nativeProviders.find(
+          (p) => p.id === payload.providerId
+        )
+        if (!provider) return { models: [], error: 'Live provider not found.' }
+        const key = host.settings.decryptSecret(provider.encryptedApiKey)
+        const result = await fetchGeminiLiveModels(key)
+        if (result.models.length > 0) provider.models = result.models
+        return result
+      }
+      const chained = host.settings.Settings.liveMode.chained
+      const key = host.settings.decryptSecret(chained.brainEncryptedApiKey)
+      if (!key) return { models: [], error: 'Enter a Brain API key first.' }
+      const parsed = parseHttpBaseUrl(chained.brainBaseUrl || 'https://openrouter.ai/api/v1')
+      if (!parsed.ok) return { models: [], error: parsed.error }
+      try {
+        const models = await new OpenRouterService(
+          parsed.baseUrl,
+          key,
+          chained.brainModel
+        ).fetchModels()
+        chained.brainModels = models
+        return { models, error: null }
+      } catch (err) {
+        return { models: [], error: (err as Error).message || 'Could not load Brain models.' }
+      }
+    }
+  )
+  on(InvokeChannels.liveStart, () => host.live.start())
+  on(InvokeChannels.liveStop, () => {
+    host.live.stop()
+    return { ok: true }
+  })
+  fire(InvokeChannels.liveSendAudio, (pcm16Base64: string) => {
+    host.live.sendAudioChunk(pcm16Base64)
+  })
+  on(InvokeChannels.liveSendText, (text: string) => {
+    host.live.sendText(text)
+    return { ok: true }
+  })
+  on(InvokeChannels.liveInterrupt, () => {
+    host.live.interrupt()
+    return { ok: true }
+  })
+  on(InvokeChannels.liveChainedAudioTurn, (wavBase64: string) =>
+    host.live.handleChainedAudioTurn(wavBase64)
+  )
+  on(InvokeChannels.liveChainedTextTurn, (text: string) =>
+    host.live.handleChainedTextTurn(text)
+  )
+  fire(InvokeChannels.livePlaybackEnded, () => {
+    host.live.notifyPlaybackEnded()
+  })
+  on(InvokeChannels.liveStatus, () => host.live.status)
+  on(InvokeChannels.liveTestTts, async (text?: string) => {
+    const chained = host.settings.Settings.liveMode.chained
+    const sample =
+      (typeof text === 'string' ? text.trim().slice(0, MAX_TTS_TEST_CHARS) : '') ||
+      'Pano Live voice is ready.'
+    if (chained.ttsSource === 'browser') {
+      return {
+        ok: true,
+        mode: 'browser' as const,
+        text: sample,
+        rate: chained.ttsRate || 1.05,
+        voiceName: chained.ttsBrowserVoice || undefined
+      }
+    }
+    let key = host.settings.decryptSecret(chained.ttsEncryptedApiKey)
+    if (!key && isOpenRouterHost(chained.ttsBaseUrl)) {
+      const orProvider = host.settings.Settings.aiProviders.find(
+        (p) => p.encryptedApiKey && isOpenRouterHost(p.baseUrl)
+      )
+      if (orProvider) key = host.settings.apiKeyFor(orProvider)
+    }
+    return synthesizeExternalTts(chained, key, sample)
+  })
+  on(InvokeChannels.liveFetchTtsModels, async () => {
+    const chained = host.settings.Settings.liveMode.chained
+    let key = host.settings.decryptSecret(chained.ttsEncryptedApiKey)
+    if (!key && isOpenRouterHost(chained.ttsBaseUrl)) {
+      const orProvider = host.settings.Settings.aiProviders.find(
+        (p) => p.encryptedApiKey && isOpenRouterHost(p.baseUrl)
+      )
+      if (orProvider) key = host.settings.apiKeyFor(orProvider)
+    }
+    return fetchExternalTtsModels(chained, key)
+  })
+  on(InvokeChannels.liveTestBrain, async () => {
+    const resolved = host.live.resolveBrainService()
+    if (!resolved.service) {
+      return { ok: false, error: resolved.error || 'Brain provider not configured.' }
+    }
+    const t0 = Date.now()
+    try {
+      const res = await resolved.service.streamChat({
+        messages: [
+          { role: 'system', content: 'Reply in 5 words or fewer.' },
+          { role: 'user', content: 'Say Pano Brain is online.' }
+        ]
+      })
+      return {
+        ok: true,
+        reply: (res.message.content ?? 'Online.').trim(),
+        ms: Date.now() - t0
+      }
+    } catch (err) {
+      return { ok: false, error: (err as Error).message || 'Brain request failed.' }
+    }
+  })
+  on(InvokeChannels.liveFetchTtsVoices, async () => {
+    const chained = host.settings.Settings.liveMode.chained
+    if (chained.ttsSource === 'elevenlabs') {
+      const key = host.settings.decryptSecret(chained.ttsEncryptedApiKey)
+      return fetchElevenLabsVoices(chained.ttsBaseUrl, key)
+    }
+    return {
+      voices: [
+        { id: 'nova', name: 'Nova (Warm, natural)' },
+        { id: 'alloy', name: 'Alloy (Balanced)' },
+        { id: 'ash', name: 'Ash (Clear, crisp)' },
+        { id: 'coral', name: 'Coral (Bright, expressive)' },
+        { id: 'echo', name: 'Echo (Smooth, deep)' },
+        { id: 'fable', name: 'Fable (Storyteller)' },
+        { id: 'onyx', name: 'Onyx (Authoritative)' },
+        { id: 'sage', name: 'Sage (Calm, steady)' },
+        { id: 'shimmer', name: 'Shimmer (Light, soft)' }
+      ],
+      error: null
+    }
+  })
+
   // ---- updates -----------------------------------------------------------
   let pendingUpdate: {
     latestVersion: string
@@ -607,9 +812,27 @@ export function registerIpc(deps: IpcDeps): void {
     const remoteServers = existing
       ? settings.remoteServers.map((s) => (s.id === incoming.id ? incoming : s))
       : [...(settings.remoteServers ?? []), incoming]
+    // Drop any cached browsing connection when connection details or credentials changed.
+    if (
+      existing &&
+      (secret !== undefined ||
+        existing.kind !== incoming.kind ||
+        existing.host !== incoming.host ||
+        existing.port !== incoming.port ||
+        existing.username !== incoming.username ||
+        existing.authMethod !== incoming.authMethod ||
+        existing.keyPath !== incoming.keyPath ||
+        existing.jumpHost !== incoming.jumpHost ||
+        existing.sshConfigAlias !== incoming.sshConfigAlias ||
+        existing.keepAliveSeconds !== incoming.keepAliveSeconds ||
+        existing.distro !== incoming.distro)
+    ) {
+      host.remote.disconnect(incoming.id)
+    }
     return host.settings.patch({ remoteServers })
   })
   on(InvokeChannels.remoteDeleteServer, (id: string) => {
+    host.remote.disconnect(id)
     const remoteServers = (host.settings.Settings.remoteServers ?? []).filter((s) => s.id !== id)
     return host.settings.patch({ remoteServers })
   })

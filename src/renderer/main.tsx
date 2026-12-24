@@ -89,7 +89,10 @@ function useChildChrome(): void {
     document.body.dataset.shadows = String(shadowsEnabled)
     root.style.setProperty('--pane-radius', `${settings.toolCornerRadius}px`)
     root.style.setProperty('--ui-scale', String(settings.uiScale))
-    root.style.setProperty('--shell-base', light ? 'rgb(248 250 252 / 0.94)' : 'rgb(10 13 24 / 0.94)')
+    root.style.setProperty(
+      '--shell-base',
+      light ? 'rgb(248 250 252 / 0.94)' : appTheme === 'carbon' ? 'rgb(8 8 8 / 0.96)' : 'rgb(10 13 24 / 0.94)'
+    )
   }, [
     settings.theme,
     settings.blurEffect,

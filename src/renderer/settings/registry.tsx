@@ -12,7 +12,7 @@
  * to the block instead of trying to render it inside a list row.
  */
 import type { ReactNode } from 'react'
-import { Bell, Keyboard, LayoutGrid, Mic, Monitor, Sparkles, Sun, SquareTerminal, Wrench } from 'lucide-react'
+import { Bell, Keyboard, LayoutGrid, Mic, Monitor, Radio, Sparkles, Sun, SquareTerminal, Wrench } from 'lucide-react'
 import type { SearchEntry } from './settingsSearch'
 
 export type GroupId =
@@ -23,6 +23,7 @@ export type GroupId =
   | 'ai'
   | 'keyboard'
   | 'voice'
+  | 'live'
   | 'desktop'
   | 'notifications'
 
@@ -58,6 +59,7 @@ export const GROUPS: GroupDef[] = [
   { id: 'ai', label: 'AI', icon: <Sparkles {...navIcon} /> },
   { id: 'keyboard', label: 'Keyboard', icon: <Keyboard {...navIcon} /> },
   { id: 'voice', label: 'Voice AI', icon: <Mic {...navIcon} /> },
+  { id: 'live', label: 'Live Mode', icon: <Radio {...navIcon} /> },
   { id: 'desktop', label: 'Desktop', icon: <Monitor {...navIcon} /> },
   { id: 'notifications', label: 'Notifications', icon: <Bell {...navIcon} /> }
 ]

@@ -148,6 +148,8 @@ export class RemoteConnections {
    */
   private pendingKeys = new Map<string, PendingHostKey>()
   private pool = new Map<string, PoolEntry>()
+  /** In-flight connects per server id so concurrent listDir/mkdir share one handshake. */
+  private pendingPool = new Map<string, Promise<PoolEntry>>()
   private activeForwards = new Map<string, ActiveForward>()
   /** The host pushes the renderer the new list whenever forwards change. */
   private forwardsListener: (() => void) | null = null
@@ -349,6 +351,9 @@ export class RemoteConnections {
         resolve({ client, jump })
       })
       client.once('error', (err) => fail(err, target.host, target.port))
+      client.once('close', () =>
+        fail(new Error('Connection closed before SSH handshake completed.'), target.host, target.port)
+      )
       if (config.tryKeyboard) {
         client.on('keyboard-interactive', (_name, _instr, _lang, prompts, finish) => {
           finish(prompts.map(() => password))
@@ -383,6 +388,15 @@ export class RemoteConnections {
       jump.once('error', (err) => {
         // An error after a successful jump means the tunnel died, not the bastion.
         fail(err, jumpReady ? target.host : jumpParsed.host, jumpReady ? target.port : jumpParsed.port)
+      })
+      jump.once('close', () => {
+        if (!settled) {
+          fail(
+            new Error('Jump host connection closed before SSH handshake completed.'),
+            jumpReady ? target.host : jumpParsed.host,
+            jumpReady ? target.port : jumpParsed.port
+          )
+        }
       })
       jump.connect({
         host: jumpParsed.host,
@@ -474,7 +488,7 @@ export class RemoteConnections {
     }
   }
 
-  /** The pooled browsing connection for a saved server; created lazily. */
+  /** The pooled browsing connection for a saved server; created lazily and coalesced. */
   private async pooledEntry(server: RemoteServer): Promise<PoolEntry> {
     const existing = this.pool.get(server.id)
     if (existing) {
@@ -484,23 +498,58 @@ export class RemoteConnections {
       }
       return existing
     }
-    const { client, jump } = await this.connect(server)
-    const entry: PoolEntry = { client, timer: this.idleTimer(server.id), jump, sftp: null }
-    const drop = (): void => {
-      if (this.pool.get(server.id) === entry) this.pool.delete(server.id)
-      if (entry.timer) clearTimeout(entry.timer)
-      try {
-        entry.jump?.end()
-      } catch {
-        /* already gone */
+    const inFlight = this.pendingPool.get(server.id)
+    if (inFlight) return inFlight
+
+    let task!: Promise<PoolEntry>
+    task = (async (): Promise<PoolEntry> => {
+      const { client, jump } = await this.connect(server)
+      // If `disconnect()` or `dispose()` ran while connecting, drop this stale client.
+      if (this.pendingPool.get(server.id) !== task) {
+        try {
+          client.end()
+        } catch {
+          /* already gone */
+        }
+        try {
+          jump?.end()
+        } catch {
+          /* already gone */
+        }
+        throw remoteError('other', 'Connection cancelled because server configuration changed.')
       }
-      // The tunnel is gone — every forward it carried dies with it.
-      this.dropForwards((f) => f.record.serverId === server.id)
+      const entry: PoolEntry = { client, timer: this.idleTimer(server.id), jump, sftp: null }
+      const drop = (): void => {
+        if (this.pool.get(server.id) === entry) this.pool.delete(server.id)
+        if (entry.timer) clearTimeout(entry.timer)
+        try {
+          entry.jump?.end()
+        } catch {
+          /* already gone */
+        }
+        // The tunnel is gone — every forward it carried dies with it.
+        this.dropForwards((f) => f.record.serverId === server.id)
+      }
+      client.once('close', drop)
+      client.once('error', drop)
+      this.pool.set(server.id, entry)
+      return entry
+    })()
+
+    this.pendingPool.set(server.id, task)
+    try {
+      return await task
+    } finally {
+      if (this.pendingPool.get(server.id) === task) {
+        this.pendingPool.delete(server.id)
+      }
     }
-    client.once('close', drop)
-    client.once('error', drop)
-    this.pool.set(server.id, entry)
-    return entry
+  }
+
+  /** Drop any pooled connection for `serverId` (e.g. after editing or deleting a server). */
+  disconnect(serverId: string): void {
+    this.pendingPool.delete(serverId)
+    this.evict(serverId)
   }
 
   private async pooled(server: RemoteServer): Promise<Client> {
@@ -948,6 +997,7 @@ export class RemoteConnections {
   }
 
   dispose(): void {
+    this.pendingPool.clear()
     this.dropForwards(() => true)
     for (const [, entry] of this.pool) {
       if (entry.timer) clearTimeout(entry.timer)

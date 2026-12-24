@@ -177,7 +177,7 @@ export function App(): JSX.Element {
      */
     root.style.setProperty(
       '--shell-base',
-      appTheme === 'light' ? '#e9edf3' : 'rgb(5 6 11)'
+      appTheme === 'light' ? '#e9edf3' : appTheme === 'carbon' ? '#000000' : 'rgb(5 6 11)'
     )
 
     document.body.dataset.theme = appTheme

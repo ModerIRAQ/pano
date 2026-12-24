@@ -23,6 +23,7 @@ import { useToolsEntries } from './sections/tools'
 import { useAiEntries } from './sections/ai'
 import { useKeyboardEntries } from './sections/keyboard'
 import { useVoiceEntries } from './sections/voice'
+import { useLiveEntries } from './sections/live'
 import { useDesktopEntries } from './sections/desktop'
 import { useNotificationEntries } from './sections/notifications'
 
@@ -41,6 +42,7 @@ export function Settings(): JSX.Element {
   const ai = useAiEntries()
   const keyboard = useKeyboardEntries()
   const voice = useVoiceEntries()
+  const live = useLiveEntries()
   const desktop = useDesktopEntries()
   const notifications = useNotificationEntries()
   const entries: SettingsEntry[] = [
@@ -51,6 +53,7 @@ export function Settings(): JSX.Element {
     ...ai,
     ...keyboard,
     ...voice,
+    ...live,
     ...desktop,
     ...notifications
   ]

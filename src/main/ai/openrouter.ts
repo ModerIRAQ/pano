@@ -158,10 +158,14 @@ export class OpenRouterService {
        * return could change between refreshes, making a model that was selectable
        * last week disappear. 500 is the largest page the endpoint documents.
        */
-      const response = await httpFetch(`${this.baseUrl}/models?limit=500`, {
-        headers: this.headers(),
-        signal: controller.signal
-      })
+      const isOpenRouter = this.baseUrl.toLowerCase().includes('openrouter.ai')
+      const response = await httpFetch(
+        isOpenRouter ? `${this.baseUrl}/models` : `${this.baseUrl}/models`,
+        {
+          headers: this.headers(),
+          signal: controller.signal
+        }
+      )
       if (!response.ok) throw new Error(describeHttpError(response.status, await response.text()))
       const payload = (await response.json()) as { data?: { id?: string }[] }
       const ids = (payload.data ?? [])

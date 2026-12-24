@@ -20,7 +20,14 @@ import { Copy, Folder, Mic, ScrollText, Send, X } from 'lucide-react'
 import { formatCombo } from '@shared/keymap'
 import { useStore } from '@renderer/state/store'
 import { LAYOUT_SPRING, REDUCED_GLIDE, usePopoverTransition } from '@renderer/motion/springs'
+import { ExternalSttRecorder } from '@renderer/live/audioEngine'
 import { AgentLogFlyout } from './flyouts/AgentLogFlyout'
+import {
+  LiveCallButton,
+  LiveCapsuleEffects,
+  LiveCapsuleStage,
+  useLiveCallController
+} from './LiveCallButton'
 
 export function AgentCapsule(): JSX.Element {
   const railPinned = useStore((s) => s.settings.railPinned)
@@ -253,14 +260,21 @@ export function AgentCapsule(): JSX.Element {
     return `${tokenUsage.promptTokens}+${tokenUsage.completionTokens}=${tokenUsage.totalTokens} tokens`
   }, [tokenUsage])
 
-  // ---- dictation -------------------------------------------------------------
+  // ---- live call -------------------------------------------------------------
+  const live = useLiveCallController()
+
+  // ---- dictation (Windows Speech OR External STT) ---------------------------
+  const sttMode = useStore((s) => s.settings.voice?.sttMode ?? 'windows')
   const [listening, setListening] = useState(false)
+  const [transcribing, setTranscribing] = useState(false)
   const [partial, setPartial] = useState('')
+  const extSttRef = useRef<ExternalSttRecorder | null>(null)
 
   useEffect(() => {
     // Interim text is shown greyed; a final phrase is appended to the prompt, so
     // dictation composes with typing instead of replacing it.
     return window.pano.shell.onSpeech((message) => {
+      if (useStore.getState().settings.voice?.sttMode === 'external') return
       if (message.kind === 'state') {
         if (message.state === 'started') setListening(true)
         if (message.state === 'stopped') {
@@ -286,13 +300,55 @@ export function AgentCapsule(): JSX.Element {
     })
   }, [pushToast])
 
+  useEffect(() => {
+    return () => {
+      if (extSttRef.current?.isRecording) {
+        extSttRef.current.stopAndEncodeWav()
+      }
+    }
+  }, [])
+
   const toggleMic = useCallback(async () => {
+    if (sttMode === 'external') {
+      if (transcribing) return
+      if (extSttRef.current?.isRecording) {
+        const wavBase64 = extSttRef.current.stopAndEncodeWav()
+        setListening(false)
+        if (!wavBase64) return
+        setTranscribing(true)
+        setPartial('Transcribing…')
+        try {
+          const result = await window.pano.shell.sttTranscribe(wavBase64)
+          if (!result.ok) {
+            pushToast('warn', result.error || 'External STT transcription failed.')
+          } else if (result.text.trim()) {
+            const store = useStore.getState()
+            const phrase = result.text.trim()
+            store.setPromptText(store.promptText ? `${store.promptText.trimEnd()} ${phrase}` : phrase)
+          }
+        } finally {
+          setTranscribing(false)
+          setPartial('')
+        }
+        return
+      }
+      const recorder = new ExternalSttRecorder()
+      try {
+        await recorder.start()
+        extSttRef.current = recorder
+        setListening(true)
+      } catch (err) {
+        pushToast('warn', `Microphone error: ${(err as Error).message}`)
+      }
+      return
+    }
+
     const result = await window.pano.shell.toggleDictation()
     setListening(result.isListening)
     if (!result.supported) {
-      pushToast('info', 'Dictation needs Windows speech recognition; type your prompt instead.')
+      pushToast('info', 'Dictation needs Windows speech recognition, or enable External STT in Settings -> Voice AI.')
     }
-  }, [pushToast])
+  }, [pushToast, sttMode, transcribing])
 
   return (
     <>
@@ -306,11 +362,24 @@ export function AgentCapsule(): JSX.Element {
       </AnimatePresence>
 
       {/*
-        The bar carries its own glass — a colour tint, no filter. It slides on
-        `y` and fades on `opacity`, both compositor properties, so nothing here
-        can trail the frame it is drawn from.
+        The bar carries its own glass — a colour tint, no filter. When Live Mode
+        is active, THIS SAME CAPSULE morphs in place into the animated Live Call
+        instrument (no second floating bar).
       */}
-      <div ref={capsuleRef} className="agent-capsule">
+      <div
+        ref={capsuleRef}
+        className={`agent-capsule${live.isActive ? ` is-live is-live-${live.status.state}` : ''}`}
+      >
+        <AnimatePresence>
+          {live.isActive && (
+            <LiveCapsuleEffects
+              key="live-fx"
+              state={live.status.state}
+              micLevel={live.micLevel}
+            />
+          )}
+        </AnimatePresence>
+
         <button
           className={`icon-btn capsule-btn${flyout === 'agent-log' ? ' is-open' : ''}`}
           title="Agent activity"
@@ -319,7 +388,9 @@ export function AgentCapsule(): JSX.Element {
           onClick={() => setFlyout(flyout === 'agent-log' ? null : 'agent-log')}
         >
           <ScrollText size={16} strokeWidth={1.75} />
-          {isProcessing && <span className="activity-dot" aria-hidden />}
+          {(isProcessing || live.status.state === 'working') && (
+            <span className="activity-dot" aria-hidden />
+          )}
         </button>
 
         <button
@@ -336,113 +407,153 @@ export function AgentCapsule(): JSX.Element {
 
         <span className="capsule-divider" aria-hidden />
 
-        {showAnswer ? (
-          <div className="capsule-answer">
-            <div
-              ref={answerRef}
-              className={`capsule-answer-text${isProcessing ? ' is-streaming' : ''}`}
-              title={answerText || streamHint}
-              aria-live={isProcessing ? 'off' : 'polite'}
+        <AnimatePresence mode="wait" initial={false}>
+          {live.isActive ? (
+            <LiveCapsuleStage
+              key="live-stage"
+              status={live.status}
+              muted={live.muted}
+              micLevel={live.micLevel}
+              transcript={live.transcript}
+              onToggleMute={live.toggleMute}
+              onInterrupt={live.interrupt}
+              onStop={() => void live.stopCall()}
+            />
+          ) : (
+            <motion.div
+              key="text-stage"
+              className="capsule-text-stage"
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              exit={{ opacity: 0 }}
+              transition={{ duration: 0.16 }}
             >
-              {answerText || <span className="capsule-answer-hint">{streamHint}</span>}
-              {isProcessing && <span className="capsule-answer-caret" aria-hidden />}
-            </div>
-          </div>
-        ) : (
-          <input
-            ref={inputRef}
-            className="capsule-input"
-            value={promptText}
-            spellCheck={false}
-            placeholder={listening ? 'Listening…' : 'Ask the AI agent to do something…'}
-            aria-label="AI prompt"
-            onChange={(e) => setPromptText(e.target.value)}
-            onKeyDown={(e) => {
-              if (e.key === 'Enter' && !e.nativeEvent.isComposing) {
-                e.preventDefault()
-                void submit()
-              }
-            }}
-          />
-        )}
+              {showAnswer ? (
+                <div className="capsule-answer">
+                  <div
+                    ref={answerRef}
+                    className={`capsule-answer-text${isProcessing ? ' is-streaming' : ''}`}
+                    title={answerText || streamHint}
+                    aria-live={isProcessing ? 'off' : 'polite'}
+                  >
+                    {answerText || <span className="capsule-answer-hint">{streamHint}</span>}
+                    {isProcessing && <span className="capsule-answer-caret" aria-hidden />}
+                  </div>
+                </div>
+              ) : (
+                <input
+                  ref={inputRef}
+                  className="capsule-input"
+                  value={promptText}
+                  spellCheck={false}
+                  placeholder={listening ? 'Listening…' : 'Ask the AI agent to do something…'}
+                  aria-label="AI prompt"
+                  onChange={(e) => setPromptText(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter' && !e.nativeEvent.isComposing) {
+                      e.preventDefault()
+                      void submit()
+                    }
+                  }}
+                />
+              )}
 
-        {/* Interim recognition, shown greyed so it is obviously not committed. */}
-        {listening && partial && <span className="capsule-partial">{partial}</span>}
+              {/* Interim recognition, shown greyed so it is obviously not committed. */}
+              {(listening || transcribing) && partial && <span className="capsule-partial">{partial}</span>}
 
-        {usageLabel && !isProcessing && <span className="capsule-usage">{usageLabel}</span>}
+              {usageLabel && !isProcessing && <span className="capsule-usage">{usageLabel}</span>}
 
-        {!showAnswer && (
-          <button
-            className="icon-btn capsule-btn"
-            title="Speech to text"
-            aria-label="Speech to text"
-            onClick={() => void toggleMic()}
-          >
-            <Mic size={18} strokeWidth={1.75} stroke={listening ? 'var(--accent)' : 'currentColor'} />
-          </button>
-        )}
+              {!showAnswer && (
+                <button
+                  className="icon-btn capsule-btn"
+                  title={
+                    sttMode === 'external'
+                      ? listening
+                        ? 'Stop recording and transcribe'
+                        : 'Dictate with External STT'
+                      : 'Speech to text'
+                  }
+                  aria-label="Speech to text"
+                  onClick={() => void toggleMic()}
+                >
+                  <Mic
+                    size={18}
+                    strokeWidth={1.75}
+                    stroke={listening || transcribing ? 'var(--accent)' : 'currentColor'}
+                  />
+                </button>
+              )}
 
-        {agentResponse && !isProcessing && (
-          <button
-            className="icon-btn capsule-btn"
-            title="Copy response"
-            aria-label="Copy response"
-            onClick={() => {
-              void window.pano.shell.writeClipboard(agentResponse)
-              pushToast('info', 'Copied to clipboard')
-            }}
-          >
-            <Copy size={16} strokeWidth={1.75} />
-          </button>
-        )}
+              <LiveCallButton
+                state={live.status.state}
+                detail={live.status.detail}
+                onClick={live.toggleCall}
+              />
 
-        <div className="capsule-send">
-          <AnimatePresence mode="popLayout" initial={false}>
-            {isProcessing ? (
-              <motion.button
-                key="stop"
-                className="icon-btn is-stop"
-                title="Stop"
-                aria-label="Stop agent"
-                initial={{ opacity: 0, scale: 0.8 }}
-                animate={{ opacity: 1, scale: 1 }}
-                exit={{ opacity: 0, scale: 0.8 }}
-                transition={transition}
-                onClick={() => void window.pano.agent.cancel()}
-              >
-                <StopGlyph />
-              </motion.button>
-            ) : agentResponse ? (
-              <motion.button
-                key="dismiss"
-                className="icon-btn"
-                title="Dismiss response and start a new prompt"
-                aria-label="Dismiss response"
-                initial={{ opacity: 0, scale: 0.8, rotate: 20 }}
-                animate={{ opacity: 1, scale: 1, rotate: 0 }}
-                exit={{ opacity: 0, scale: 0.8, rotate: -20 }}
-                transition={transition}
-                onClick={dismissResponse}
-              >
-                <X size={17} strokeWidth={1.75} />
-              </motion.button>
-            ) : (
-              <motion.button
-                key="send"
-                className="icon-btn"
-                title="Send"
-                aria-label="Send prompt"
-                initial={{ opacity: 0, scale: 0.8, rotate: -20 }}
-                animate={{ opacity: 1, scale: 1, rotate: 0 }}
-                exit={{ opacity: 0, scale: 0.8, rotate: 20 }}
-                transition={transition}
-                onClick={() => void submit()}
-              >
-                <Send size={17} strokeWidth={1.75} />
-              </motion.button>
-            )}
-          </AnimatePresence>
-        </div>
+              {agentResponse && !isProcessing && (
+                <button
+                  className="icon-btn capsule-btn"
+                  title="Copy response"
+                  aria-label="Copy response"
+                  onClick={() => {
+                    void window.pano.shell.writeClipboard(agentResponse)
+                    pushToast('info', 'Copied to clipboard')
+                  }}
+                >
+                  <Copy size={16} strokeWidth={1.75} />
+                </button>
+              )}
+
+              <div className="capsule-send">
+                <AnimatePresence mode="popLayout" initial={false}>
+                  {isProcessing ? (
+                    <motion.button
+                      key="stop"
+                      className="icon-btn is-stop"
+                      title="Stop"
+                      aria-label="Stop agent"
+                      initial={{ opacity: 0, scale: 0.8 }}
+                      animate={{ opacity: 1, scale: 1 }}
+                      exit={{ opacity: 0, scale: 0.8 }}
+                      transition={transition}
+                      onClick={() => void window.pano.agent.cancel()}
+                    >
+                      <StopGlyph />
+                    </motion.button>
+                  ) : agentResponse ? (
+                    <motion.button
+                      key="dismiss"
+                      className="icon-btn"
+                      title="Dismiss response and start a new prompt"
+                      aria-label="Dismiss response"
+                      initial={{ opacity: 0, scale: 0.8, rotate: 20 }}
+                      animate={{ opacity: 1, scale: 1, rotate: 0 }}
+                      exit={{ opacity: 0, scale: 0.8, rotate: -20 }}
+                      transition={transition}
+                      onClick={dismissResponse}
+                    >
+                      <X size={17} strokeWidth={1.75} />
+                    </motion.button>
+                  ) : (
+                    <motion.button
+                      key="send"
+                      className="icon-btn"
+                      title="Send"
+                      aria-label="Send prompt"
+                      initial={{ opacity: 0, scale: 0.8, rotate: -20 }}
+                      animate={{ opacity: 1, scale: 1, rotate: 0 }}
+                      exit={{ opacity: 0, scale: 0.8, rotate: 20 }}
+                      transition={transition}
+                      onClick={() => void submit()}
+                    >
+                      <Send size={17} strokeWidth={1.75} />
+                    </motion.button>
+                  )}
+                </AnimatePresence>
+              </div>
+            </motion.div>
+          )}
+        </AnimatePresence>
 
         {/* Indeterminate strip: a shimmer, not a spinner. */}
         <AnimatePresence>

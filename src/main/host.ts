@@ -16,6 +16,7 @@ import { homedir } from 'node:os'
 import { Agent, capScreenForAgent, parseToolArguments, trimScreen } from './ai/agent'
 import type { AgentContextProvider, AgentSnapshot, ToolExecutor } from './ai/context'
 import { OpenRouterService } from './ai/openrouter'
+import { LiveService } from './live/liveService'
 import { BrowserRegistry, normalizeUrl, type BrowserPane } from './browser'
 import { endsWithShellPrompt } from './capabilities'
 import { ControlServer } from './control/server'
@@ -116,6 +117,7 @@ export class Host {
   readonly frecency: BrowserFrecency
   readonly keymap: KeymapStore
   readonly agent: Agent
+  readonly live: LiveService
 
   workspaces: WorkspaceRecord[] = []
   panes: PaneRecord[] = []
@@ -256,6 +258,26 @@ export class Host {
     })
 
     this.agent = new Agent(this.contextProvider(), this.toolExecutor())
+    this.live = new LiveService({
+      settings: this.settings,
+      snapshot: () => this.contextProvider().snapshot(),
+      pluginTools: () => this.plugins.getTools(),
+      executeTool: (name, args, signal) =>
+        this.toolExecutor()(
+          {
+            id: `live-${Date.now()}`,
+            type: 'function',
+            function: { name, arguments: JSON.stringify(args ?? {}) }
+          },
+          signal ?? new AbortController().signal
+        ),
+      logAgent: (kind, text) => this.logAgentPublic(kind, text),
+      emitState: (payload) => this.broadcast(PushChannels.liveState, payload),
+      emitAudioOut: (payload) => this.send(PushChannels.liveAudioOut, payload),
+      emitTtsSpeak: (payload) => this.send(PushChannels.liveTtsSpeak, payload),
+      emitInterruptPlayback: () => this.send(PushChannels.liveInterruptPlayback),
+      emitTranscript: (entry) => this.send(PushChannels.liveTranscript, entry)
+    })
 
     deps.window.webContents.on('destroyed', () => this.dispose())
 
@@ -416,7 +438,11 @@ export class Host {
       Log.error('Host: could not save the workspace graph', err)
     }
     const index = Math.max(0, this.workspaces.findIndex((w) => w.uid === this.selectedWorkspaceUid))
-    this.settings.patch({ selectedWorkspaceIndex: index })
+    // Sync the index in place before flushing settings — calling `settings.patch`
+    // here would re-emit `onSettingsChanged` on every save.
+    if (this.settings.Settings.selectedWorkspaceIndex !== index) {
+      this.settings.Settings.selectedWorkspaceIndex = index
+    }
     this.settings.saveNow()
     this.writeAgentState()
     // The taskbar's right-click list names workspaces; every mutation of the
@@ -1074,10 +1100,48 @@ export class Host {
           return host.toolReadBrowser(args)
         case 'browser_script':
           return host.toolBrowserScript(args)
+        case 'read_terminal':
+          return host.toolReadTerminal(args)
+        case 'get_workspace_state':
+          return host.toolGetWorkspaceState()
         default:
           return host.executePluginTool(call.function.name, call.function.arguments)
       }
     }
+  }
+
+  private toolReadTerminal(args: Record<string, unknown>): string {
+    const target = typeof args.terminal === 'string' ? args.terminal : null
+    const pane = this.findTerminal(target)
+    if (!pane) {
+      const open = this.panesIn(this.selectedWorkspaceUid)
+        .filter((p) => p.kind === 'Terminal')
+        .map((p) => p.nickname)
+      return target
+        ? `Terminal '${target}' not found. Open terminals: ${open.join(', ') || '(none)'}.`
+        : 'No terminal is open.'
+    }
+    const screen = trimScreen(this.screenFor(pane.uid))
+    if (!screen) return `Terminal '${pane.nickname}' has no visible output yet.`
+    return `Terminal '${pane.nickname}':\n${capScreenForAgent(screen, 4000)}`
+  }
+
+  private toolGetWorkspaceState(): string {
+    const snap = this.contextProvider().snapshot()
+    const ws = snap.activeWorkspace ? `${snap.activeWorkspace.name} (${snap.activeWorkspace.path})` : 'none'
+    const terms = snap.terminals.length
+      ? snap.terminals
+          .map(
+            (t) =>
+              `- ${t.nickname} (${t.foregroundProcessName || t.shellName || 'shell'}, alive=${t.isRunning}${t.isActive ? ', ACTIVE' : ''})`
+          )
+          .join('\n')
+      : '(none)'
+    const browsers = snap.browsers.length
+      ? snap.browsers.map((b) => `- ${b.nickname}: ${b.url || '(blank)'}${b.isActive ? ' [ACTIVE]' : ''}`).join('\n')
+      : '(none)'
+    const workspaces = snap.workspaces.map((w) => `- ${w.name}: ${w.path}`).join('\n') || '(none)'
+    return `Active workspace: ${ws}\nOpen terminals:\n${terms}\nOpen browsers:\n${browsers}\nWorkspaces:\n${workspaces}`
   }
 
   private findTerminal(needle: string | null | undefined): PaneRecord | null {
@@ -1850,7 +1914,9 @@ export class Host {
       if (!child.webContents.isDestroyed()) child.webContents.send(PushChannels.settings, settings)
       child.setAlwaysOnTop(settings.alwaysOnTop)
     }
-    this.scheduleSave()
+    // SettingsService already schedules its own debounced SQLite persist;
+    // do not call `this.scheduleSave()` here (which saves workspaces/JumpList
+    // and previously fed back into `onSettingsChanged` every 300ms).
   }
 
   // -------------------------------------------------------------------------
@@ -2133,6 +2199,7 @@ export class Host {
     this.disposed = true
     if (this.saveTimer) clearTimeout(this.saveTimer)
     this.saveNow()
+    this.live.dispose()
     this.ptys.disposeAll()
     this.browsers.closeAll()
     this.remote.dispose()

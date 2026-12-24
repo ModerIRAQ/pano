@@ -1,4 +1,4 @@
-import { mkdtempSync, rmSync } from 'node:fs'
+import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
@@ -119,5 +119,32 @@ describe('findRemoteServer', () => {
   it('returns null when nothing matches', () => {
     expect(findRemoteServer(servers, 'nope')).toBeNull()
     expect(findRemoteServer([], 'prod box')).toBeNull()
+  })
+})
+
+describe('regression guards — remote browse refresh loop', () => {
+  const stripComments = (src: string): string =>
+    src.replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/.*$/gm, '')
+
+  it('Host.saveNow and onSettingsChanged cannot form a settings-push feedback loop', () => {
+    const hostSrc = readFileSync(join(process.cwd(), 'src/main/host.ts'), 'utf8')
+    const saveNowMatch = /saveNow\(\): void \{[\s\S]*?\n  \}/.exec(hostSrc)
+    expect(saveNowMatch).not.toBeNull()
+    expect(stripComments(saveNowMatch![0])).not.toContain('this.settings.patch(')
+
+    const onChangedMatch = /private onSettingsChanged\([\s\S]*?\n  \}/.exec(hostSrc)
+    expect(onChangedMatch).not.toBeNull()
+    expect(stripComments(onChangedMatch![0])).not.toContain('this.scheduleSave(')
+  })
+
+  it('BrowseStep keys initial navigation on serverId rather than the server object reference', () => {
+    const dialogSrc = readFileSync(
+      join(process.cwd(), 'src/renderer/components/RemoteWorkspaceDialog.tsx'),
+      'utf8'
+    )
+    const browseSrc = dialogSrc.slice(dialogSrc.indexOf('function BrowseStep('))
+    expect(browseSrc).toContain('[serverId]')
+    expect(browseSrc).toContain('[serverId, navigate]')
+    expect(browseSrc).not.toContain('[server, navigate]')
   })
 })

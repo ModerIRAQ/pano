@@ -48,7 +48,7 @@ describe('Settings AI & Tools UI', () => {
     expect(toolsTsx).toContain('Run tool')
     expect(toolsTsx).toContain('stg-list-search')
 
-    expect(aiTsx).toContain('id="stg-model-filter"')
+    expect(aiTsx).toContain('stg-model-filter')
     expect(aiTsx).toContain('aria-label="API key"')
     expect(aiTsx).toContain('stg-editor-hero')
   })

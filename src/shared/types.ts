@@ -22,6 +22,114 @@ export interface AiProvider {
   models?: string[]
 }
 
+// ---------------------------------------------------------------------------
+// Voice & External STT
+// ---------------------------------------------------------------------------
+
+export type ExternalSttPreset = 'openrouter' | 'openai' | 'groq' | 'google' | 'custom'
+export type ExternalSttTransport = 'chat-audio' | 'transcriptions'
+
+export interface ExternalSttProvider {
+  id: string
+  name: string
+  preset: ExternalSttPreset
+  baseUrl: string
+  model: string
+  /** `chat-audio` uses `/chat/completions` with `input_audio` (OpenRouter); `transcriptions` uses `/audio/transcriptions` (OpenAI/Groq). */
+  transport: ExternalSttTransport
+  /** Base64 DPAPI ciphertext. Never send the plaintext across IPC. */
+  encryptedApiKey: string
+  /** Runtime only — never persisted. */
+  models?: string[]
+}
+
+export interface VoiceSettings {
+  sttMode: 'windows' | 'external'
+  activeExternalSttProviderId: string
+  externalSttProviders: ExternalSttProvider[]
+}
+
+// ---------------------------------------------------------------------------
+// Live Mode (Native full-duplex + Chained STT -> Brain -> TTS)
+// ---------------------------------------------------------------------------
+
+export type LiveNativeProviderType = 'google'
+
+export interface LiveNativeProvider {
+  id: string
+  name: string
+  providerType: LiveNativeProviderType
+  model: string
+  voiceName: string
+  /** Base64 DPAPI ciphertext. Never send the plaintext across IPC. */
+  encryptedApiKey: string
+  /** Runtime only — never persisted. */
+  models?: string[]
+}
+
+export type LiveChainedSttSource = 'voice-setting' | 'windows' | 'external'
+export type LiveChainedBrainSource = 'active-ai' | 'custom'
+export type LiveChainedTtsSource = 'browser' | 'openai-compat' | 'elevenlabs'
+
+export interface LiveChainedConfig {
+  sttSource: LiveChainedSttSource
+  /** External STT provider id when `sttSource === 'external'`. */
+  sttProviderId: string
+  /** Milliseconds of silence after speech before ending a turn in Chained mode. */
+  vadSilenceMs: number
+  brainSource: LiveChainedBrainSource
+  /** Specific provider id from `settings.aiProviders` when `brainSource === 'active-ai'`. */
+  brainProviderId?: string
+  /** Optional faster model override when reusing a Text AI provider. */
+  brainModelOverride?: string
+  brainBaseUrl: string
+  brainModel: string
+  brainEncryptedApiKey: string
+  /** Runtime only — never persisted. */
+  brainModels?: string[]
+  ttsSource: LiveChainedTtsSource
+  /** Selected `SpeechSynthesisVoice.name` when `ttsSource === 'browser'`. */
+  ttsBrowserVoice?: string
+  ttsBaseUrl: string
+  ttsModel: string
+  ttsVoice: string
+  ttsEncryptedApiKey: string
+  ttsRate: number
+}
+
+export interface LiveModeSettings {
+  mode: 'native' | 'chained'
+  activeNativeProviderId: string
+  nativeProviders: LiveNativeProvider[]
+  chained: LiveChainedConfig
+  bargeIn: boolean
+  customInstructions: string
+}
+
+export type LiveSessionState =
+  | 'idle'
+  | 'connecting'
+  | 'connected'
+  | 'listening'
+  | 'working'
+  | 'talking'
+  | 'error'
+
+export interface LiveStatusPayload {
+  state: LiveSessionState
+  mode: 'native' | 'chained'
+  detail?: string
+  toolName?: string
+  error?: string
+}
+
+export interface LiveTranscriptEvent {
+  role: 'user' | 'assistant' | 'tool'
+  text: string
+  isFinal: boolean
+  timestamp: number
+}
+
 export interface ToolDefinition {
   name: string
   command: string
@@ -179,8 +287,8 @@ export interface AppSettings {
   selectedWorkspaceIndex: number
 
   // ---- Electron-era additions -------------------------------------------
-  /** UI Glass theme: obsidian (B default), crystal (A), prismatic (C), or light. */
-  theme: 'obsidian' | 'crystal' | 'prismatic' | 'light'
+  /** UI theme: carbon (Carbon Dark), obsidian (Smoked Obsidian), crystal, prismatic, or light. */
+  theme: 'carbon' | 'obsidian' | 'crystal' | 'prismatic' | 'light'
   /** Real-time optical backdrop blur on glass surfaces. */
   blurEffect: boolean
   /** Windows 11 Mica/Acrylic backdrop behind the glass chrome. */
@@ -223,6 +331,98 @@ export interface AppSettings {
   // ---- remote workspaces ---------------------------------------------------
   /** Saved SSH/WSL targets a workspace can point at. */
   remoteServers: RemoteServer[]
+
+  // ---- voice & live mode ---------------------------------------------------
+  voice: VoiceSettings
+  liveMode: LiveModeSettings
+}
+
+export function defaultExternalSttProviders(): ExternalSttProvider[] {
+  return [
+    {
+      id: newUid(),
+      name: 'OpenRouter',
+      preset: 'openrouter',
+      baseUrl: 'https://openrouter.ai/api/v1',
+      model: 'google/gemini-2.5-flash',
+      transport: 'chat-audio',
+      encryptedApiKey: ''
+    },
+    {
+      id: newUid(),
+      name: 'OpenAI',
+      preset: 'openai',
+      baseUrl: 'https://api.openai.com/v1',
+      model: 'gpt-4o-mini-transcribe',
+      transport: 'transcriptions',
+      encryptedApiKey: ''
+    },
+    {
+      id: newUid(),
+      name: 'Groq',
+      preset: 'groq',
+      baseUrl: 'https://api.groq.com/openai/v1',
+      model: 'whisper-large-v3-turbo',
+      transport: 'transcriptions',
+      encryptedApiKey: ''
+    },
+    {
+      id: newUid(),
+      name: 'Google Gemini',
+      preset: 'google',
+      baseUrl: 'https://generativelanguage.googleapis.com/v1beta/openai',
+      model: 'gemini-2.5-flash',
+      transport: 'chat-audio',
+      encryptedApiKey: ''
+    }
+  ]
+}
+
+export function defaultVoiceSettings(): VoiceSettings {
+  const providers = defaultExternalSttProviders()
+  return {
+    sttMode: 'windows',
+    activeExternalSttProviderId: providers[0].id,
+    externalSttProviders: providers
+  }
+}
+
+export function defaultLiveModeSettings(): LiveModeSettings {
+  const googleId = newUid()
+  return {
+    mode: 'native',
+    activeNativeProviderId: googleId,
+    nativeProviders: [
+      {
+        id: googleId,
+        name: 'Google Gemini Live',
+        providerType: 'google',
+        model: 'models/gemini-2.5-flash-native-audio-preview-12-2025',
+        voiceName: 'Aoede',
+        encryptedApiKey: ''
+      }
+    ],
+    chained: {
+      sttSource: 'external',
+      sttProviderId: '',
+      vadSilenceMs: 950,
+      brainSource: 'active-ai',
+      brainProviderId: '',
+      brainModelOverride: '',
+      brainBaseUrl: 'https://openrouter.ai/api/v1',
+      brainModel: 'openai/gpt-4o-mini',
+      brainEncryptedApiKey: '',
+      ttsSource: 'browser',
+      ttsBrowserVoice: '',
+      ttsBaseUrl: 'https://api.openai.com/v1',
+      ttsModel: 'tts-1',
+      ttsVoice: 'nova',
+      ttsEncryptedApiKey: '',
+      ttsRate: 1.05
+    },
+    bargeIn: true,
+    customInstructions: ''
+  }
 }
 
 export function defaultAppSettings(): AppSettings {
@@ -308,7 +508,9 @@ export function defaultAppSettings(): AppSettings {
     notifyOnUpdate: true,
     railPinned: false,
 
-    remoteServers: []
+    remoteServers: [],
+    voice: defaultVoiceSettings(),
+    liveMode: defaultLiveModeSettings()
   }
 }
 

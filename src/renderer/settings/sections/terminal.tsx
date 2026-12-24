@@ -2,7 +2,6 @@
  * Terminal — copy/paste behaviour, scrollback, and the font & colour system
  * with a live preview strip so every choice is visible before it is made.
  */
-import { ChevronDown } from 'lucide-react'
 import { useSettingsStore } from '@renderer/state/settingsStore'
 import {
   resolveTerminalTheme,
@@ -10,7 +9,7 @@ import {
   TERMINAL_THEMES,
   TERMINAL_THEME_OPTIONS
 } from '@renderer/state/theme'
-import { SettingRow, Slider, Switch, TerminalPreview, ThemeSwatch } from '../controls'
+import { SettingRow, Slider, SmartDropdown, Switch, TerminalPreview, ThemeSwatch } from '../controls'
 import type { SettingsEntry } from '../registry'
 
 export function useTerminalEntries(): SettingsEntry[] {
@@ -113,21 +112,13 @@ export function useTerminalEntries(): SettingsEntry[] {
           title="Font"
           description="The stack every terminal pane starts from."
           control={
-            <span className="stg-select-wrap">
-              <select
-                className="field"
-                aria-label="Terminal font"
-                value={settings.terminalFontFamily}
-                onChange={(e) => void patch({ terminalFontFamily: e.target.value })}
-              >
-                {TERMINAL_FONTS.map((font) => (
-                  <option key={font} value={font}>
-                    {font.split(',')[0]}
-                  </option>
-                ))}
-              </select>
-              <ChevronDown size={13} strokeWidth={1.75} aria-hidden />
-            </span>
+            <SmartDropdown
+              value={settings.terminalFontFamily}
+              ariaLabel="Terminal font"
+              compact
+              options={TERMINAL_FONTS.map((font) => ({ value: font, label: font.split(',')[0] }))}
+              onChange={(next) => void patch({ terminalFontFamily: next })}
+            />
           }
         />
       )

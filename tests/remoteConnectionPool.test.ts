@@ -141,4 +141,45 @@ describe('RemoteConnections SFTP pooling', () => {
     expect(made.ok).toBe(true)
     expect(client.sftpCalls).toBe(1)
   })
+
+  it('coalesces concurrent listDir calls into a single SSH connect', async () => {
+    const client = new FakeClient()
+    let resolveConnect!: (pair: { client: Client; jump: Client | null }) => void
+    const connect = vi.fn(
+      () =>
+        new Promise<{ client: Client; jump: Client | null }>((resolve) => {
+          resolveConnect = resolve
+        })
+    )
+    const conns = makeConns(client, connect)
+
+    const p1 = conns.listDir(SERVER.id, '~')
+    const p2 = conns.listDir(SERVER.id, '/')
+    const p3 = conns.listDir(SERVER.id, '/tmp')
+    expect(connect).toHaveBeenCalledTimes(1)
+
+    resolveConnect({ client: client as unknown as Client, jump: null })
+    const results = await Promise.all([p1, p2, p3])
+    expect(results.every((r) => r.ok)).toBe(true)
+    expect(connect).toHaveBeenCalledTimes(1)
+    expect(client.sftpCalls).toBe(1)
+  })
+
+  it('disconnect evicts the pooled client so the next listDir reconnects', async () => {
+    const first = new FakeClient()
+    const second = new FakeClient()
+    const conns = new RemoteConnections((id) => (id === SERVER.id ? SERVER : undefined))
+    const connect = vi
+      .fn()
+      .mockResolvedValueOnce({ client: first as unknown as Client, jump: null })
+      .mockResolvedValue({ client: second as unknown as Client, jump: null })
+    ;(conns as unknown as { connect: unknown }).connect = connect
+
+    expect((await conns.listDir(SERVER.id, '~')).ok).toBe(true)
+    conns.disconnect(SERVER.id)
+    expect(first.ended).toBe(true)
+
+    expect((await conns.listDir(SERVER.id, '~')).ok).toBe(true)
+    expect(connect).toHaveBeenCalledTimes(2)
+  })
 })

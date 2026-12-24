@@ -24,6 +24,7 @@
   --accent-dim: #27a06b;
   --accent-glow: rgb(57 208 143 / 0.3);
   --accent-wash: rgb(57 208 143 / 0.12);
+  --accent-ring: rgb(57 208 143 / 0.36);
   --accent-2: #2ad3c5;
   --accent-2-glow: rgb(42 211 197 / 0.28);
 
@@ -71,10 +72,11 @@
   --numeric: tabular-nums;
 
   /* Lines */
-  --line-1: rgb(255 255 255 / 0.04);
-  --line-2: rgb(255 255 255 / 0.08);
-  --line-3: rgb(255 255 255 / 0.14);
-  --line-4: rgb(255 255 255 / 0.26);
+  --line-0: rgb(255 255 255 / 0.035);
+  --line-1: rgb(255 255 255 / 0.055);
+  --line-2: rgb(255 255 255 / 0.10);
+  --line-3: rgb(255 255 255 / 0.16);
+  --line-4: rgb(255 255 255 / 0.28);
 
   /*
    * Surface washes: the five steps of "a little lighter than the surface under
@@ -174,6 +176,103 @@
   --ambient-4: rgb(125 211 252 / 0.1);
 }
 
+/* ---- Theme: Carbon Dark (Precision OLED Dark) ----------------------------
+ * Pure OLED black (#000) to carbon obsidian (#0a0a0a / #111) with razor-sharp
+ * 1px hairlines, WCAG-calibrated neutral text contrast, electric blue
+ * focus/state signals, and crisp monochrome inverted primary actions.
+ */
+:root[data-theme='carbon'] {
+  color-scheme: dark;
+
+  --accent: #3291ff;
+  --accent-bright: #52a8ff;
+  --accent-dim: #0070f3;
+  --accent-glow: rgb(50 145 255 / 0.28);
+  --accent-wash: rgb(50 145 255 / 0.13);
+  --accent-ring: rgb(50 145 255 / 0.38);
+  --accent-2: #50e3c2;
+  --accent-2-glow: rgb(80 227 194 / 0.24);
+
+  --danger: #e5484d;
+  --danger-bright: #ff6166;
+  --danger-wash: rgb(229 72 77 / 0.15);
+
+  /* True-neutral carbon surface ramp */
+  --surface-0: #000000;
+  --surface-1: #0a0a0a;
+  --surface-2: #111111;
+  --surface-3: #1b1b1e;
+  --surface-glass: rgb(10 10 10 / 0.88);
+  --surface-glass-strong: rgb(13 13 13 / 0.94);
+  --surface-flyout: rgb(12 12 13 / 0.98);
+
+  /* High-legibility Geist neutral text ramp */
+  --text-1: #ededed;
+  --text-2: #d4d4d8;
+  --text-3: #a6a6b0;
+  --text-4: #9696a1;
+  --text-5: #82828d;
+
+  /* Crisp 1px architectural hairline ramp */
+  --line-0: rgb(255 255 255 / 0.06);
+  --line-1: rgb(255 255 255 / 0.095);
+  --line-2: rgb(255 255 255 / 0.145);
+  --line-3: rgb(255 255 255 / 0.22);
+  --line-4: rgb(255 255 255 / 0.34);
+
+  /* Neutral translucent elevation washes */
+  --wash-0: rgb(255 255 255 / 0.03);
+  --wash-1: rgb(255 255 255 / 0.055);
+  --wash-2: rgb(255 255 255 / 0.095);
+  --wash-3: rgb(255 255 255 / 0.145);
+  --wash-4: rgb(255 255 255 / 0.24);
+
+  /* Smoked carbon glass material */
+  --glass-page: rgb(0 0 0 / 0.52);
+  --glass-tint: rgb(10 10 11 / 0.86);
+  --glass-tint-strong: rgb(14 14 16 / 0.93);
+  --glass-content: rgb(6 6 7 / 0.72);
+  --glass-header: rgb(255 255 255 / 0.025);
+  --glass-header-active: rgb(255 255 255 / 0.05);
+  --glass-edge: rgb(255 255 255 / 0.11);
+  --glass-edge-strong: rgb(255 255 255 / 0.25);
+  --glass-sheen: transparent;
+  --glass-sheen-fill: linear-gradient(180deg, rgb(255 255 255 / 0.038) 0%, rgb(255 255 255 / 0.008) 18%, transparent 45%);
+  --glass-grain: 0.02;
+  --glass-blur-val: blur(20px) saturate(1.15) brightness(0.95);
+  --glass-blur: var(--glass-blur-val);
+
+  /* Studio-grade depth: hairline rim + deep ambient grounding */
+  --shadow-pane:
+    0 1px 0 0 rgb(255 255 255 / 0.06) inset,
+    0 0 0 1px rgb(255 255 255 / 0.10),
+    0 10px 30px -10px rgb(0 0 0 / 0.85),
+    0 24px 64px -18px rgb(0 0 0 / 0.78);
+  --shadow-flyout:
+    0 1px 0 0 rgb(255 255 255 / 0.08) inset,
+    0 0 0 1px rgb(255 255 255 / 0.14),
+    0 16px 48px -10px rgb(0 0 0 / 0.92),
+    0 32px 84px -20px rgb(0 0 0 / 0.86);
+  --shadow-capsule:
+    0 1px 0 0 rgb(255 255 255 / 0.08) inset,
+    0 0 0 1px rgb(255 255 255 / 0.15),
+    0 10px 30px -6px rgb(0 0 0 / 0.88),
+    0 24px 56px -14px rgb(0 0 0 / 0.82);
+
+  --popover-tint: rgb(12 12 13 / 0.96);
+  --popover-tint-hover: rgb(255 255 255 / 0.055);
+  --focus: #52a8ff;
+
+  --accent-terminal: #46a758;
+  --accent-browser: #3291ff;
+  --accent-tool: #bf7af0;
+
+  --ambient-1: rgb(255 255 255 / 0.03);
+  --ambient-2: rgb(50 145 255 / 0.04);
+  --ambient-3: rgb(255 255 255 / 0.018);
+  --ambient-4: rgb(80 227 194 / 0.022);
+}
+
 /* ---- Theme B: Smoked Obsidian (explicit data-theme) ---------------------- */
 :root[data-theme='obsidian'] {
   --accent: #39d08f;
@@ -181,6 +280,7 @@
   --accent-dim: #27a06b;
   --accent-glow: rgb(57 208 143 / 0.3);
   --accent-wash: rgb(57 208 143 / 0.12);
+  --accent-ring: rgb(57 208 143 / 0.36);
   --accent-2: #2ad3c5;
   --accent-2-glow: rgb(42 211 197 / 0.28);
 
@@ -335,6 +435,7 @@
   --accent-dim: #059669;
   --accent-glow: rgb(14 159 110 / 0.3);
   --accent-wash: rgb(14 159 110 / 0.12);
+  --accent-ring: rgb(14 159 110 / 0.35);
   --accent-2: #0891b2;
   --accent-2-glow: rgb(8 145 178 / 0.25);
 
@@ -356,7 +457,8 @@
   --text-4: rgb(16 19 24 / 0.56);
   --text-5: rgb(16 19 24 / 0.45);
 
-  --line-1: rgb(15 23 42 / 0.06);
+  --line-0: rgb(15 23 42 / 0.045);
+  --line-1: rgb(15 23 42 / 0.065);
   --line-2: rgb(15 23 42 / 0.1);
   --line-3: rgb(15 23 42 / 0.18);
   --line-4: rgb(15 23 42 / 0.3);
@@ -411,6 +513,7 @@
   --accent-dim: #cccc00;
   --accent-glow: rgb(255 255 0 / 0.4);
   --accent-wash: rgb(255 255 0 / 0.14);
+  --accent-ring: #ffff00;
 
   --surface-0: #000000;
   --surface-1: #000000;
@@ -426,6 +529,7 @@
   --text-4: rgb(255 255 255 / 0.85);
   --text-5: rgb(255 255 255 / 0.7);
 
+  --line-0: rgb(255 255 255 / 0.4);
   --line-1: rgb(255 255 255 / 0.5);
   --line-2: rgb(255 255 255 / 0.7);
   --line-3: #ffffff;

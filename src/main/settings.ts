@@ -16,10 +16,17 @@ const DEFAULT_FONT_STACK = 'Cascadia Code, Cascadia Mono, Consolas, monospace'
 import { protect, unprotect } from './util/secureStorage'
 import {
   defaultAppSettings,
+  defaultExternalSttProviders,
+  defaultLiveModeSettings,
+  defaultVoiceSettings,
   newUid,
   type AiProvider,
   type AppSettings,
-  type ToolDefinition
+  type ExternalSttProvider,
+  type LiveModeSettings,
+  type LiveNativeProvider,
+  type ToolDefinition,
+  type VoiceSettings
 } from '../shared/types'
 import { normalizeRemoteServer } from '../shared/remote'
 
@@ -727,6 +734,10 @@ export class SettingsService {
           provider.providerType ||= 'openrouter'
           provider.baseUrl ||= 'https://openrouter.ai/api/v1'
         }
+        settings.voice = normalizeVoiceSettings(settings.voice)
+        settings.liveMode = normalizeLiveModeSettings(settings.liveMode)
+        if ((settings.theme as string) === 'vercel') settings.theme = 'carbon'
+        if (settings.backgroundImagePath === 'preset:vercel') settings.backgroundImagePath = 'preset:carbon'
       } catch (err) {
         Log.error('Settings: could not parse the stored settings; using defaults', err)
         settings = defaultAppSettings()
@@ -792,7 +803,25 @@ export class SettingsService {
       // Never write plaintext keys: the blob carries only the DPAPI ciphertext.
       const serialisable: AppSettings = {
         ...settings,
-        aiProviders: settings.aiProviders.map((p) => ({ ...p, models: undefined }))
+        aiProviders: settings.aiProviders.map((p) => ({ ...p, models: undefined })),
+        voice: {
+          ...settings.voice,
+          externalSttProviders: (settings.voice?.externalSttProviders ?? []).map((p) => ({
+            ...p,
+            models: undefined
+          }))
+        },
+        liveMode: {
+          ...settings.liveMode,
+          nativeProviders: (settings.liveMode?.nativeProviders ?? []).map((p) => ({
+            ...p,
+            models: undefined
+          })),
+          chained: {
+            ...settings.liveMode.chained,
+            brainModels: undefined
+          }
+        }
       }
       this.store.saveSettingsJson(JSON.stringify(serialisable, null, 2))
     } catch (err) {
@@ -813,11 +842,122 @@ export class SettingsService {
     this.emit()
   }
 
+  decryptSecret(encrypted: string | undefined): string {
+    return unprotect(encrypted ?? '') ?? ''
+  }
+
+  encryptSecret(plaintext: string): string {
+    return protect(plaintext) ?? ''
+  }
+
+  setExternalSttApiKey(providerId: string, key: string): AppSettings {
+    const provider = this.current.voice.externalSttProviders.find((p) => p.id === providerId)
+    if (provider) {
+      provider.encryptedApiKey = protect(key) ?? ''
+      this.scheduleSave()
+      this.emit()
+    }
+    return this.current
+  }
+
+  setLiveApiKey(
+    target: { scope: 'native'; providerId: string } | { scope: 'chained-brain' } | { scope: 'chained-tts' },
+    key: string
+  ): AppSettings {
+    const encrypted = protect(key) ?? ''
+    if (target.scope === 'native') {
+      const provider = this.current.liveMode.nativeProviders.find((p) => p.id === target.providerId)
+      if (provider) provider.encryptedApiKey = encrypted
+    } else if (target.scope === 'chained-brain') {
+      this.current.liveMode.chained.brainEncryptedApiKey = encrypted
+    } else if (target.scope === 'chained-tts') {
+      this.current.liveMode.chained.ttsEncryptedApiKey = encrypted
+    }
+    this.scheduleSave()
+    this.emit()
+    return this.current
+  }
+
   dispose(): void {
     if (this.timer) {
       clearTimeout(this.timer)
       this.timer = null
     }
     this.saveNow()
+  }
+}
+
+export function normalizeVoiceSettings(raw: Partial<VoiceSettings> | undefined): VoiceSettings {
+  const defaults = defaultVoiceSettings()
+  if (!raw || typeof raw !== 'object') return defaults
+  const providers: ExternalSttProvider[] = Array.isArray(raw.externalSttProviders) && raw.externalSttProviders.length > 0
+    ? raw.externalSttProviders.map((p) => ({
+        id: p.id || newUid(),
+        name: p.name || 'External STT',
+        preset: p.preset || 'openrouter',
+        baseUrl: p.baseUrl || 'https://openrouter.ai/api/v1',
+        model: p.model || 'google/gemini-2.5-flash',
+        transport: p.transport === 'transcriptions' ? 'transcriptions' : 'chat-audio',
+        encryptedApiKey: p.encryptedApiKey || ''
+      }))
+    : defaults.externalSttProviders
+
+  // Upgrade profiles that only had the original single OpenRouter starter entry
+  // so users immediately see multiple STT providers (OpenRouter, OpenAI, Groq, Google Gemini).
+  if (providers.length === 1 && providers[0].preset === 'openrouter') {
+    const extras = defaultExternalSttProviders().filter((d) => d.preset !== 'openrouter')
+    providers.push(...extras)
+  }
+
+  const activeId =
+    raw.activeExternalSttProviderId && providers.some((p) => p.id === raw.activeExternalSttProviderId)
+      ? raw.activeExternalSttProviderId
+      : providers[0]?.id ?? ''
+
+  return {
+    sttMode: raw.sttMode === 'external' ? 'external' : 'windows',
+    activeExternalSttProviderId: activeId,
+    externalSttProviders: providers
+  }
+}
+
+export function normalizeLiveModeSettings(raw: Partial<LiveModeSettings> | undefined): LiveModeSettings {
+  const defaults = defaultLiveModeSettings()
+  if (!raw || typeof raw !== 'object') return defaults
+  const nativeProviders: LiveNativeProvider[] =
+    Array.isArray(raw.nativeProviders) && raw.nativeProviders.length > 0
+      ? raw.nativeProviders.map((p) => ({
+          id: p.id || newUid(),
+          name: p.name || 'Google Gemini Live',
+          providerType: p.providerType || 'google',
+          model: p.model || defaults.nativeProviders[0].model,
+          voiceName: p.voiceName || 'Aoede',
+          encryptedApiKey: p.encryptedApiKey || ''
+        }))
+      : defaults.nativeProviders
+
+  const activeNativeId =
+    raw.activeNativeProviderId && nativeProviders.some((p) => p.id === raw.activeNativeProviderId)
+      ? raw.activeNativeProviderId
+      : nativeProviders[0]?.id ?? ''
+
+  return {
+    mode: raw.mode === 'chained' ? 'chained' : 'native',
+    activeNativeProviderId: activeNativeId,
+    nativeProviders,
+    chained: {
+      ...defaults.chained,
+      ...(raw.chained && typeof raw.chained === 'object' ? raw.chained : {}),
+      vadSilenceMs:
+        typeof raw.chained?.vadSilenceMs === 'number' && Number.isFinite(raw.chained.vadSilenceMs)
+          ? Math.min(3000, Math.max(350, Math.round(raw.chained.vadSilenceMs)))
+          : defaults.chained.vadSilenceMs,
+      ttsRate:
+        typeof raw.chained?.ttsRate === 'number' && Number.isFinite(raw.chained.ttsRate)
+          ? Math.min(2, Math.max(0.5, raw.chained.ttsRate))
+          : defaults.chained.ttsRate
+    },
+    bargeIn: typeof raw.bargeIn === 'boolean' ? raw.bargeIn : defaults.bargeIn,
+    customInstructions: typeof raw.customInstructions === 'string' ? raw.customInstructions : ''
   }
 }

@@ -37,11 +37,12 @@ if ($DebugPort) {
 
 $taskName = "PanoInteractiveLaunch"
 $action = New-ScheduledTaskAction -Execute "cmd.exe" -Argument $argStr -WorkingDirectory $repoDir
+$principal = New-ScheduledTaskPrincipal -UserId $env:USERNAME -LogonType Interactive
 
 try {
-  Register-ScheduledTask -TaskName $taskName -Action $action -Force | Out-Null
+  Register-ScheduledTask -TaskName $taskName -Action $action -Principal $principal -Force | Out-Null
   Start-ScheduledTask -TaskName $taskName
-  Start-Sleep -Seconds 2
+  Start-Sleep -Seconds 3
 } finally {
   Unregister-ScheduledTask -TaskName $taskName -Confirm:$false -ErrorAction SilentlyContinue | Out-Null
 }

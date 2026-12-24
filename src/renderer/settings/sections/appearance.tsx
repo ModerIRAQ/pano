@@ -21,12 +21,12 @@ export function useAppearanceEntries(): SettingsEntry[] {
       id: 'appearance.theme',
       group: 'appearance',
       title: 'Theme',
-      description: 'Glassmorphism aesthetic: Smoked Obsidian (default), Frosted Crystal, or Prismatic.',
-      keywords: ['theme', 'appearance', 'obsidian', 'crystal', 'prismatic', 'glassmorphism', 'style', 'color'],
+      description: 'Interface theme: Carbon Dark, Smoked Obsidian, Frosted Crystal, Prismatic, or Daylight.',
+      keywords: ['theme', 'appearance', 'carbon', 'dark', 'oled', 'obsidian', 'crystal', 'prismatic', 'light', 'glassmorphism', 'style', 'color'],
       render: () => (
         <SettingRow
           title="Theme"
-          description="Glassmorphism aesthetic style."
+          description="Choose your workspace surface palette and contrast style."
           resetKey="theme"
           control={<AppThemePicker value={settings.theme ?? 'obsidian'} onChange={(next) => void patch({ theme: next })} />}
         />
@@ -268,7 +268,7 @@ export function useAppearanceEntries(): SettingsEntry[] {
       group: 'appearance',
       title: 'Background image',
       description: 'Curated wallpapers for each theme, or choose your own custom picture.',
-      keywords: ['wallpaper', 'image', 'picture', 'photo', 'preset', 'obsidian', 'crystal', 'prismatic', 'light'],
+      keywords: ['wallpaper', 'image', 'picture', 'photo', 'preset', 'carbon', 'obsidian', 'crystal', 'prismatic', 'light'],
       inline: false,
       render: () => {
         const isAmbient = settings.backgroundImagePath === 'none' || settings.backgroundImagePath === 'ambient'
@@ -354,7 +354,7 @@ export function useAppearanceEntries(): SettingsEntry[] {
                 </div>
                 <input
                   className="field stg-media-path"
-                  placeholder="preset:obsidian, or path to image"
+                  placeholder="preset:carbon, preset:obsidian, or path to image"
                   aria-label="Background image path"
                   value={settings.backgroundImagePath}
                   onChange={(event) => {

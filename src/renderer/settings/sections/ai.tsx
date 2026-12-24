@@ -3,12 +3,10 @@
  * can open live next door in Tools & Agents; only the presentation of what
  * remains is new.
  */
-import { useEffect, useMemo, useRef, useState } from 'react'
-import { AnimatePresence, motion } from 'motion/react'
+import { useEffect, useMemo, useRef } from 'react'
 import { KeyRound, Plus, RefreshCw, Sparkles, Trash2 } from 'lucide-react'
 import { useSettingsStore } from '@renderer/state/settingsStore'
-import { EASE } from '@renderer/motion/springs'
-import { Field, SettingRow, Switch } from '../controls'
+import { Field, SettingRow, SmartDropdown, Switch } from '../controls'
 import type { SettingsEntry } from '../registry'
 
 export function useAiEntries(): SettingsEntry[] {
@@ -28,21 +26,9 @@ export function useAiEntries(): SettingsEntry[] {
   const models = useSettingsStore((s) => s.models)
   const modelsLoading = useSettingsStore((s) => s.modelsLoading)
   const modelsError = useSettingsStore((s) => s.modelsError)
-  const [modelQuery, setModelQuery] = useState('')
-  const [modelOpen, setModelOpen] = useState(false)
-  const modelPickerRef = useRef<HTMLDivElement | null>(null)
 
   const selected = providers.find((p) => p.id === selectedId) ?? providers[0] ?? null
 
-  /*
-   * Fetch the catalogue the first time a keyed provider is opened.
-   *
-   * One attempt per provider *and key*: `fetchModels` ends with an empty list
-   * whether the request failed or the catalogue is empty, so an unguarded
-   * effect would immediately retry on the next render and loop forever. A new
-   * key produces a new ciphertext, which re-arms the automatic fetch; a failed
-   * one is retried explicitly through Refresh, never invisibly.
-   */
   const autoFetched = useRef(new Set<string>())
   useEffect(() => {
     if (!selected) return
@@ -54,40 +40,7 @@ export function useAiEntries(): SettingsEntry[] {
     void fetchModels(selected.id)
   }, [selected?.id, selected?.encryptedApiKey, selected?.models?.length, modelsLoading, fetchModels])
 
-  useEffect(() => {
-    setModelOpen(false)
-  }, [selected?.id])
-
-  useEffect(() => {
-    if (!modelOpen) return
-    setModelQuery('')
-    // Focus the filter so the keyboard works immediately.
-    window.requestAnimationFrame(() => document.getElementById('stg-model-filter')?.focus())
-
-    const onMouseDown = (event: MouseEvent): void => {
-      if (modelPickerRef.current && !modelPickerRef.current.contains(event.target as Node)) {
-        setModelOpen(false)
-      }
-    }
-    const onKeyDown = (event: KeyboardEvent): void => {
-      if (event.key === 'Escape') {
-        event.stopPropagation()
-        setModelOpen(false)
-      }
-    }
-    window.addEventListener('mousedown', onMouseDown)
-    window.addEventListener('keydown', onKeyDown)
-    return () => {
-      window.removeEventListener('mousedown', onMouseDown)
-      window.removeEventListener('keydown', onKeyDown)
-    }
-  }, [modelOpen])
-
-  const filteredModels = useMemo(() => {
-    if (!modelQuery.trim()) return models.slice(0, 300)
-    const query = modelQuery.toLowerCase()
-    return models.filter((model) => model.toLowerCase().includes(query)).slice(0, 300)
-  }, [models, modelQuery])
+  const modelOptions = useMemo(() => models.map((m) => ({ value: m, label: m })), [models])
 
   const selectedHasKey = selected ? hasApiKey(selected.id) : false
 
@@ -285,85 +238,21 @@ export function useAiEntries(): SettingsEntry[] {
                       : 'OpenRouter-compatible model identifier'
                   }
                 >
-                  <div className="stg-input-row" ref={modelPickerRef}>
-                    <div className="stg-model">
-                      <button
-                        type="button"
-                        className={`stg-model-trigger${modelOpen ? ' is-open' : ''}`}
-                        onClick={() => setModelOpen((open) => !open)}
-                      >
-                        <span>{selected.model || 'Select a model…'}</span>
-                        <motion.svg
-                          viewBox="0 0 16 16"
-                          width="14"
-                          height="14"
-                          fill="none"
-                          stroke="currentColor"
-                          strokeWidth="1.8"
-                          strokeLinecap="round"
-                          animate={{ rotate: modelOpen ? 180 : 0 }}
-                          transition={{ duration: 0.16, ease: EASE.out }}
-                          aria-hidden
-                        >
-                          <path d="M4 6.5 8 10.5 12 6.5" />
-                        </motion.svg>
-                      </button>
-                      <AnimatePresence>
-                        {modelOpen && (
-                          <motion.div
-                            className="stg-model-menu glass"
-                            initial={{ opacity: 0, y: -6, scale: 0.98 }}
-                            animate={{ opacity: 1, y: 0, scale: 1 }}
-                            exit={{ opacity: 0, y: -4, scale: 0.98 }}
-                            transition={{ type: 'spring', stiffness: 520, damping: 38 }}
-                          >
-                            <input
-                              id="stg-model-filter"
-                              className="field"
-                              autoFocus
-                              placeholder="Search models… (free, claude, gpt…)"
-                              aria-label="Search models"
-                              value={modelQuery}
-                              onChange={(e) => setModelQuery(e.target.value)}
-                            />
-                            <div className={`stg-model-count${modelsError && models.length === 0 ? ' is-error' : ''}`}>
-                              {models.length === 0
-                                ? modelsLoading
-                                  ? 'Loading models…'
-                                  : modelsError
-                                    ? `Could not load models — ${modelsError}`
-                                    : 'No models loaded — enter an API key and refresh.'
-                                : modelQuery
-                                  ? `Showing ${filteredModels.length} of ${models.length}`
-                                  : `${models.length} models`}
-                            </div>
-                            {modelsError && models.length > 0 && (
-                              <div className="stg-model-count is-error">Refresh failed — {modelsError}</div>
-                            )}
-                            <div className="stg-model-list">
-                              {filteredModels.map((model) => (
-                                <button
-                                  type="button"
-                                  key={model}
-                                  className={`stg-model-item${model === selected.model ? ' is-selected' : ''}`}
-                                  onClick={() => {
-                                    void patchProvider(selected.id, { model })
-                                    setModelOpen(false)
-                                  }}
-                                >
-                                  {model}
-                                </button>
-                              ))}
-                            </div>
-                          </motion.div>
-                        )}
-                      </AnimatePresence>
-                    </div>
-                    {/*
-                      Disabled while a fetch is in flight, with the label saying so —
-                      a second press otherwise issues a second request and the two
-                      responses race, so the slower one can land last.
-                    */}
+                  <div className="stg-input-row">
+                    <SmartDropdown
+                      value={selected.model}
+                      placeholder="Select a model…"
+                      options={modelOptions}
+                      searchable
+                      filterId="stg-model-filter"
+                      searchPlaceholder="Search models… (free, claude, gpt…)"
+                      allowCustom
+                      loading={modelsLoading}
+                      error={modelsError ? `Could not load models — ${modelsError}` : null}
+                      emptyMessage="No models loaded — enter an API key and refresh."
+                      countLabel={`${models.length} models`}
+                      onChange={(model) => void patchProvider(selected.id, { model })}
+                    />
                     <button
                       type="button"
                       className="stg-refresh-btn"

@@ -8,12 +8,13 @@
  * - Prismatic: Floating prism with vivid chromatic dispersion & neon spectral caustics
  * - Light: Minimalist curved alabaster studio interior with soft architectural daylight
  */
+import wallpaperCarbon from './wallpaper-carbon.jpg'
 import wallpaperObsidian from './wallpaper-obsidian.jpg'
 import wallpaperCrystal from './wallpaper-crystal.jpg'
 import wallpaperPrismatic from './wallpaper-prismatic.jpg'
 import wallpaperLight from './wallpaper-light.jpg'
 
-export type ThemeName = 'obsidian' | 'crystal' | 'prismatic' | 'light'
+export type ThemeName = 'carbon' | 'obsidian' | 'crystal' | 'prismatic' | 'light'
 
 export interface WallpaperPreset {
   id: string
@@ -26,6 +27,7 @@ export interface WallpaperPreset {
 }
 
 export const THEME_WALLPAPERS: Record<ThemeName, string> = {
+  carbon: wallpaperCarbon,
   obsidian: wallpaperObsidian,
   crystal: wallpaperCrystal,
   prismatic: wallpaperPrismatic,
@@ -33,6 +35,15 @@ export const THEME_WALLPAPERS: Record<ThemeName, string> = {
 }
 
 export const WALLPAPER_PRESETS: WallpaperPreset[] = [
+  {
+    id: 'carbon',
+    key: 'preset:carbon',
+    name: 'Carbon Monolith',
+    theme: 'carbon',
+    asset: wallpaperCarbon,
+    subtitle: 'Architectural pitch-black planes with cool rim light',
+    description: 'Studio-lit matte carbon monoliths emerging from pure OLED black with razor-sharp specular edges.'
+  },
   {
     id: 'obsidian',
     key: 'preset:obsidian',
@@ -79,6 +90,7 @@ export function resolveWallpaperPreset(pathOrPreset: string | null | undefined):
   if (!pathOrPreset) return null
   const trimmed = pathOrPreset.trim()
   if (!trimmed) return null
+  if (trimmed === 'preset:carbon' || trimmed.endsWith('wallpaper-carbon.jpg')) return wallpaperCarbon
   if (trimmed === 'preset:obsidian' || trimmed.endsWith('wallpaper-obsidian.jpg')) return wallpaperObsidian
   if (trimmed === 'preset:crystal' || trimmed.endsWith('wallpaper-crystal.jpg')) return wallpaperCrystal
   if (trimmed === 'preset:prismatic' || trimmed.endsWith('wallpaper-prismatic.jpg')) return wallpaperPrismatic
@@ -91,6 +103,8 @@ export function resolveWallpaperPreset(pathOrPreset: string | null | undefined):
  */
 export function getThemeDefaultWallpaper(theme?: string): string {
   switch (theme) {
+    case 'carbon':
+      return wallpaperCarbon
     case 'crystal':
       return wallpaperCrystal
     case 'prismatic':

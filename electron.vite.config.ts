@@ -90,7 +90,7 @@ export default defineConfig({
     },
     server: {
       host: '127.0.0.1',
-      port: 3333
+      port: Number(process.env.PANO_DEV_PORT) || 5179
     }
   }
 })

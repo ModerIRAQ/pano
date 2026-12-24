@@ -13,6 +13,8 @@ import type {
   AgentStatus,
   AppSettings,
   ConfirmRequest,
+  LiveStatusPayload,
+  LiveTranscriptEvent,
   PortForward,
   TerminalRuntimeState,
   TokenUsage,
@@ -167,6 +169,12 @@ write: (uid: string, data: string) =>
       }
     },
     toggleDictation: () => ipcRenderer.invoke(InvokeChannels.speechToggle),
+    sttSetApiKey: (providerId: string, apiKey: string) =>
+      ipcRenderer.invoke(InvokeChannels.sttSetApiKey, { providerId, apiKey }),
+    sttFetchModels: (providerId: string) =>
+      ipcRenderer.invoke(InvokeChannels.sttFetchModels, providerId),
+    sttTranscribe: (wavBase64: string, providerId?: string) =>
+      ipcRenderer.invoke(InvokeChannels.sttTranscribe, { wavBase64, providerId }),
     onSpeech: (
       cb: (p: { kind: 'partial' | 'final' | 'state'; text?: string; state?: string; message?: string }) => void
     ) => {
@@ -179,6 +187,40 @@ write: (uid: string, data: string) =>
       ]
       return () => offs.forEach((off) => off())
     }
+  },
+  live: {
+    setApiKey: (
+      payload:
+        | { scope: 'native'; providerId: string; apiKey: string }
+        | { scope: 'chained-brain'; apiKey: string }
+        | { scope: 'chained-tts'; apiKey: string }
+    ) => ipcRenderer.invoke(InvokeChannels.liveSetApiKey, payload),
+    fetchModels: (payload: { scope: 'native'; providerId: string } | { scope: 'chained-brain' }) =>
+      ipcRenderer.invoke(InvokeChannels.liveFetchModels, payload),
+    start: () => ipcRenderer.invoke(InvokeChannels.liveStart),
+    stop: () => ipcRenderer.invoke(InvokeChannels.liveStop),
+    sendAudio: (pcm16Base64: string) => ipcRenderer.send(InvokeChannels.liveSendAudio, pcm16Base64),
+    sendText: (text: string) => ipcRenderer.invoke(InvokeChannels.liveSendText, text),
+    interrupt: () => ipcRenderer.invoke(InvokeChannels.liveInterrupt),
+    chainedAudioTurn: (wavBase64: string) =>
+      ipcRenderer.invoke(InvokeChannels.liveChainedAudioTurn, wavBase64),
+    chainedTextTurn: (text: string) =>
+      ipcRenderer.invoke(InvokeChannels.liveChainedTextTurn, text),
+    playbackEnded: () => ipcRenderer.send(InvokeChannels.livePlaybackEnded),
+    status: () => ipcRenderer.invoke(InvokeChannels.liveStatus) as Promise<LiveStatusPayload>,
+    testTts: (text?: string) => ipcRenderer.invoke(InvokeChannels.liveTestTts, text),
+    testBrain: () => ipcRenderer.invoke(InvokeChannels.liveTestBrain),
+    fetchTtsModels: () => ipcRenderer.invoke(InvokeChannels.liveFetchTtsModels),
+    fetchTtsVoices: () => ipcRenderer.invoke(InvokeChannels.liveFetchTtsVoices),
+    onState: (cb: (payload: LiveStatusPayload) => void) => subscribe(PushChannels.liveState, cb),
+    onAudioOut: (
+      cb: (payload: { format: 'pcm24k' | 'encoded'; audioBase64: string; mimeType?: string }) => void
+    ) => subscribe(PushChannels.liveAudioOut, cb),
+    onTtsSpeak: (cb: (payload: { text: string; rate: number; voiceName?: string }) => void) =>
+      subscribe(PushChannels.liveTtsSpeak, cb),
+    onInterruptPlayback: (cb: () => void) => subscribe(PushChannels.liveInterruptPlayback, cb),
+    onTranscript: (cb: (entry: LiveTranscriptEvent) => void) =>
+      subscribe(PushChannels.liveTranscript, cb)
   },
   update: {
     check: () => ipcRenderer.invoke(InvokeChannels.updateCheck),

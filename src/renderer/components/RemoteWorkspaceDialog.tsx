@@ -142,27 +142,49 @@ function PickStep({ servers, focus }: { servers: RemoteServer[]; focus?: 'wsl' }
   const [, forceRender] = useState(0)
 
   /*
-   * Probe every saved SSH server once per session, in the background. WSL is
-   * excluded — distros are local and instant, and a pointless `wsl -l` per row
-   * is the slowest thing on the list.
+   * Load ~/.ssh/config hosts and WSL distros once when the picker mounts so
+   * unrelated settings pushes never re-spawn `wsl.exe -l`.
    */
   useEffect(() => {
     let alive = true
-    for (const server of servers) {
-      if (server.kind !== 'Ssh' || testCache.has(server.id)) continue
-      testCache.set(server.id, 'testing')
-      void window.pano.remote.test(server).then((result) => {
-        if (!alive) return
-        testCache.set(server.id, result.ok ? 'ok' : 'fail')
-        forceRender((n) => n + 1)
-      })
-    }
     void window.pano.remote.sshConfigHosts().then((hosts) => alive && setConfigHosts(hosts))
     void window.pano.remote.wslDistros().then((list) => alive && setDistros(list))
     return () => {
       alive = false
     }
-  }, [servers])
+  }, [])
+
+  /*
+   * Probe every saved SSH server once per session, in the background. WSL is
+   * excluded — distros are local and instant, and a pointless `wsl -l` per row
+   * is the slowest thing on the list. Always settle `testCache` even if the
+   * picker unmounts mid-probe so a row is never stranded in 'testing'.
+   */
+  const sshServerIds = useMemo(
+    () => servers.filter((s) => s.kind === 'Ssh').map((s) => s.id).join(','),
+    [servers]
+  )
+  useEffect(() => {
+    let alive = true
+    const currentServers = useStore.getState().settings.remoteServers
+    for (const server of currentServers) {
+      if (server.kind !== 'Ssh' || testCache.has(server.id)) continue
+      testCache.set(server.id, 'testing')
+      void window.pano.remote.test(server).then(
+        (result) => {
+          testCache.set(server.id, result.ok ? 'ok' : 'fail')
+          if (alive) forceRender((n) => n + 1)
+        },
+        () => {
+          testCache.set(server.id, 'fail')
+          if (alive) forceRender((n) => n + 1)
+        }
+      )
+    }
+    return () => {
+      alive = false
+    }
+  }, [sshServerIds])
 
   const savedAliases = useMemo(
     () => new Set(servers.map((s) => s.sshConfigAlias.toLowerCase()).filter(Boolean)),
@@ -856,6 +878,9 @@ function BrowseStep({ dialog }: { dialog: RemoteDialogState }): JSX.Element {
   const server = useStore((s) =>
     s.settings.remoteServers.find((srv) => srv.id === dialog.serverId)
   )
+  const serverId = server?.id ?? null
+  const defaultPathRef = useRef(server?.defaultPath || '~')
+  defaultPathRef.current = server?.defaultPath || '~'
   const pushToast = useStore((s) => s.pushToast)
 
   const [path, setPath] = useState('')
@@ -867,30 +892,55 @@ function BrowseStep({ dialog }: { dialog: RemoteDialogState }): JSX.Element {
   const [sel, setSel] = useState(0)
   const [mkdirName, setMkdirName] = useState<string | null>(null)
   const typeAhead = useRef({ text: '', at: 0 })
+  const reqSeqRef = useRef(0)
+  const aliveRef = useRef(true)
 
+  useEffect(() => {
+    aliveRef.current = true
+    return () => {
+      aliveRef.current = false
+    }
+  }, [])
+
+  /*
+   * Keyed on `serverId` rather than the `server` object reference: any
+   * `settings:changed` push replaces the `remoteServers` array with fresh
+   * objects, which must never re-fetch or reset the folder the user navigated to.
+   */
   const navigate = useCallback(
     async (to: string): Promise<void> => {
-      if (!server) return
+      if (!serverId) return
+      const seq = ++reqSeqRef.current
       setLoading(true)
       setError(null)
-      const listing = await window.pano.remote.listDir(server.id, to)
-      if (!listing.ok) {
-        setError(listing.error || 'Could not list that folder.')
+      try {
+        const listing = await window.pano.remote.listDir(serverId, to)
+        if (!aliveRef.current || reqSeqRef.current !== seq) return
+        if (!listing.ok) {
+          setError(listing.error || 'Could not list that folder.')
+          setEntries([])
+        } else {
+          setPath(listing.path)
+          setInputPath(listing.path)
+          setEntries(listing.entries)
+          setSel(0)
+        }
+      } catch (err) {
+        if (!aliveRef.current || reqSeqRef.current !== seq) return
+        setError(err instanceof Error ? err.message : 'Could not list that folder.')
         setEntries([])
-      } else {
-        setPath(listing.path)
-        setInputPath(listing.path)
-        setEntries(listing.entries)
-        setSel(0)
+      } finally {
+        if (aliveRef.current && reqSeqRef.current === seq) {
+          setLoading(false)
+        }
       }
-      setLoading(false)
     },
-    [server]
+    [serverId]
   )
 
   useEffect(() => {
-    if (server) void navigate(server.defaultPath || '~')
-  }, [server, navigate])
+    if (serverId) void navigate(defaultPathRef.current)
+  }, [serverId, navigate])
 
   const visible = useMemo(
     () => entries.filter((e) => e.isDir || showFiles),
