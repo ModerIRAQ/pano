@@ -5,12 +5,18 @@
  * itself on every load (a tool the user deleted is never resurrected because
  * `seededTools` remembers it was offered once).
  */
-import { existsSync, readdirSync } from 'node:fs'
+import { existsSync, readdirSync, statSync } from 'node:fs'
 import { delimiter, isAbsolute, join } from 'node:path'
 import { Store } from './db'
 import { Log } from './util/log'
 import { getWinSys } from './winSys'
 import type { AgentEntry } from '../shared/agents'
+import {
+  CLI_TOOL_IDS,
+  CLI_TOOL_SPECS,
+  executableAliasesFor,
+  resolveCliWindowsDirs
+} from '../shared/cliCatalog'
 
 const DEFAULT_FONT_STACK = 'Cascadia Code, Cascadia Mono, Consolas, monospace'
 import { protect, unprotect } from './util/secureStorage'
@@ -31,42 +37,7 @@ import {
 import { normalizeRemoteServer } from '../shared/remote'
 
 /** CLI agents Pano knows how to offer as a dedicated pane, in display order. */
-export const AI_CLI_CATALOG = [
-  'claude',
-  'antigravity',
-  'devin',
-  'opencode',
-  'qodercli',
-  'codex',
-  'gemini',
-  'cmdc',
-  'openclaude',
-  'aider',
-  'goose',
-  'amp',
-  'crush',
-  'droid',
-  'iflow',
-  'qwen',
-  'cline',
-  'kilo',
-  'cursor-agent',
-  'copilot'
-] as const
-
-/**
- * Catalogue entries whose display name or launch command differs from the bare
- * executable. Qoder starts with `--yolo`: a dedicated pane is already the
- * user's opt-in, so its per-action permission prompts only add friction.
- * Antigravity includes `--dangerously-skip-permissions` for seamless autonomous execution.
- */
-const AI_CLI_LAUNCH_OVERRIDES: Record<string, { name: string; command: string }> = {
-  claude: { name: 'Claude Code', command: 'claude' },
-  antigravity: { name: 'Antigravity', command: 'antigravity --dangerously-skip-permissions' },
-  agy: { name: 'Antigravity', command: 'agy --dangerously-skip-permissions' },
-  devin: { name: 'Devin', command: 'devin --permission-mode bypass' },
-  qodercli: { name: 'Qoder CLI', command: 'qodercli --yolo' }
-}
+export const AI_CLI_CATALOG = CLI_TOOL_IDS as readonly string[]
 
 /**
  * Normalise a stored font stack.
@@ -173,7 +144,11 @@ export function searchDirectories(forceRefresh = false): string[] {
     if (!value) return
     for (const dir of value.split(delimiter)) {
       if (!dir) continue
-      const norm = dir.replace(/\\+$/, '').trim()
+      const norm = dir
+        .trim()
+        .replace(/^"+|"+$/g, '')
+        .replace(/\\+$/, '')
+        .trim()
       if (!norm) continue
       // Case-insensitive: Windows paths are, and two spellings of one directory
       // would search it twice.
@@ -191,12 +166,14 @@ export function searchDirectories(forceRefresh = false): string[] {
   push(expand(registryPath('HKCU')))
 
   // On Windows, explicitly include standard user CLI/TUI installation locations
-  // (bun, cargo, winget, npm, pnpm, dotnet, python) so tools installed by package
-  // managers are never lost even if registry reads fail or run in a sandbox.
+  // (package managers + tool-specific dirs from `cliCatalog.ts`) so tools
+  // installed by standalone installers or package managers are never lost even
+  // if registry reads fail or an installer/scheduler launches Pano with a stale PATH.
   if (process.platform === 'win32') {
     const home = process.env.USERPROFILE || process.env.HOME || ''
     const localAppData = process.env.LOCALAPPDATA || (home ? join(home, 'AppData', 'Local') : '')
     const appData = process.env.APPDATA || (home ? join(home, 'AppData', 'Roaming') : '')
+    const nvmSymlink = process.env.NVM_SYMLINK || 'C:\\nvm4w\\nodejs'
     const knownDirs = [
       join(home, '.bun', 'bin'),
       join(home, '.cargo', 'bin'),
@@ -205,18 +182,17 @@ export function searchDirectories(forceRefresh = false): string[] {
       join(home, 'bin'),
       join(appData, 'npm'),
       join(localAppData, 'pnpm'),
+      join(localAppData, 'pi-node', 'current'),
+      nvmSymlink,
       join(localAppData, 'Microsoft', 'WinGet', 'Links'),
       join(localAppData, 'Programs', 'Python', 'Python313', 'Scripts'),
       join(localAppData, 'Programs', 'Python', 'Scripts'),
-      join(localAppData, 'agy', 'bin'),
-      join(localAppData, 'Antigravity', 'bin'),
-      join(localAppData, 'Programs', 'agy', 'bin'),
-      join(localAppData, 'Programs', 'Antigravity', 'bin'),
       join(home, 'go', 'bin'),
-      'C:\\Program Files\\PowerShell\\7'
+      'C:\\Program Files\\PowerShell\\7',
+      ...resolveCliWindowsDirs({ home, localAppData, appData })
     ]
     for (const d of knownDirs) {
-      if (existsSync(d)) push(d)
+      if (d && existsSync(d)) push(d)
     }
   }
 
@@ -238,39 +214,62 @@ function expand(value: string): string {
   return value.replace(/%([A-Za-z_][A-Za-z0-9_]*)%/g, (match, name: string) => process.env[name] ?? match)
 }
 
+const DEFAULT_WINDOWS_PATHEXT = ['.com', '.exe', '.bat', '.cmd']
+
+function windowsPathExts(): string[] {
+  const raw = (process.env.PATHEXT || '').split(';').map((ext) => ext.trim().toLowerCase()).filter(Boolean)
+  const seen = new Set<string>()
+  const out: string[] = []
+  for (const ext of [...raw, ...DEFAULT_WINDOWS_PATHEXT]) {
+    const normalized = ext.startsWith('.') ? ext : `.${ext}`
+    if (seen.has(normalized)) continue
+    seen.add(normalized)
+    out.push(normalized)
+  }
+  return out
+}
+
+/** True when `candidate` resolves to an actual file (following symlinks, excluding directories). */
+function isExecutableFile(candidate: string): boolean {
+  try {
+    return statSync(candidate).isFile()
+  } catch {
+    return false
+  }
+}
+
 function onPath(command: string): boolean {
   if (which(command) !== null) return true
   const dirs = searchDirectories()
-  const exts = (process.env.PATHEXT ?? '.COM;.EXE;.BAT;.CMD').split(';')
+  const exts = process.platform === 'win32' ? windowsPathExts() : ['']
   for (const dir of dirs) {
-    if (existsSync(join(dir, `${command}.exe`))) return true
-    if (process.platform !== 'win32' && existsSync(join(dir, command))) return true
-    if (exts.some((ext) => ext && existsSync(join(dir, command + ext.toLowerCase())))) return true
+    if (process.platform === 'win32') {
+      if (exts.some((ext) => isExecutableFile(join(dir, command + ext)))) return true
+    } else if (isExecutableFile(join(dir, command))) {
+      return true
+    }
   }
   return false
 }
 
 function whichRaw(command: string): string | null {
   if (!command) return null
-  if (isAbsolute(command)) return existsSync(command) ? command : null
-  const exts =
-    process.platform === 'win32'
-      ? (process.env.PATHEXT ?? '.COM;.EXE;.BAT;.CMD').split(';').filter(Boolean)
-      : ['']
+  if (isAbsolute(command)) return isExecutableFile(command) ? command : null
+  const exts = process.platform === 'win32' ? windowsPathExts() : ['']
   const hasExt =
     process.platform === 'win32' &&
-    exts.some((ext) => command.toLowerCase().endsWith(ext.toLowerCase()))
+    exts.some((ext) => command.toLowerCase().endsWith(ext))
   for (const dir of searchDirectories()) {
     if (hasExt) {
       const direct = join(dir, command)
-      if (existsSync(direct)) return direct
+      if (isExecutableFile(direct)) return direct
       continue
     }
     for (const ext of exts) {
-      const candidate = join(dir, command + ext.toLowerCase())
-      if (existsSync(candidate)) return candidate
+      const candidate = join(dir, command + ext)
+      if (isExecutableFile(candidate)) return candidate
     }
-    if (process.platform !== 'win32' && existsSync(join(dir, command))) return join(dir, command)
+    if (process.platform !== 'win32' && isExecutableFile(join(dir, command))) return join(dir, command)
   }
   return null
 }
@@ -284,27 +283,49 @@ function whichRaw(command: string): string | null {
  * through to its last-resort `cmd.exe` — no PSReadLine, no history, no
  * prediction.
  *
- * Sibling aliases like `antigravity` and `agy` resolve bidirectionally so
- * either command works whether installed as `agy.exe` or `antigravity.cmd`.
+ * Sibling aliases declared in `cliCatalog.ts` (such as `antigravity` <-> `agy`
+ * and `qodercli` <-> `qoder`) resolve bidirectionally so either command works
+ * regardless of which shim or binary the installer placed on PATH.
  */
-export function which(command: string): string | null {
+export function which(command: string, forceRefresh = false): string | null {
   if (!command) return null
   const key = command.toLowerCase().trim()
-  const now = Date.now()
-  const hit = whichCache.get(key)
-  if (hit && now - hit.at < WHICH_CACHE_TTL_MS) {
-    return hit.path
+  if (forceRefresh) {
+    searchDirectories(true)
+  } else {
+    const now = Date.now()
+    const hit = whichCache.get(key)
+    if (hit && now - hit.at < WHICH_CACHE_TTL_MS) {
+      return hit.path
+    }
   }
 
-  const direct = whichRaw(command)
-  let resolved = direct
+  let resolved = whichRaw(command)
   if (!resolved) {
-    if (key === 'antigravity') resolved = whichRaw('agy')
-    else if (key === 'agy') resolved = whichRaw('antigravity')
+    for (const alias of executableAliasesFor(key)) {
+      resolved = whichRaw(alias)
+      if (resolved) break
+    }
   }
 
-  whichCache.set(key, { path: resolved, at: now })
+  whichCache.set(key, { path: resolved, at: Date.now() })
   return resolved
+}
+
+/**
+ * Returns the executable token to run when launching `command`: the token
+ * itself if it resolves directly on PATH, otherwise the first sibling alias
+ * from `cliCatalog.ts` that resolves (e.g. `antigravity` -> `agy`,
+ * `qodercli` -> `qoder`), or `null` when nothing resolves.
+ */
+export function resolveLaunchExecutable(command: string): string | null {
+  const token = command.trim()
+  if (!token) return null
+  if (whichRaw(token)) return token
+  for (const alias of executableAliasesFor(token)) {
+    if (whichRaw(alias)) return alias
+  }
+  return null
 }
 
 /** The executable part of a stored command (`qodercli --yolo` -> `qodercli`). */
@@ -338,10 +359,11 @@ export interface CatalogAgent {
 
 /** The hardcoded catalog with its display-name and launch-command overrides. */
 export function catalogAgents(): CatalogAgent[] {
-  return AI_CLI_CATALOG.map((id) => {
-    const preset = AI_CLI_LAUNCH_OVERRIDES[id]
-    return { id, name: preset?.name ?? id, command: preset?.command ?? id }
-  })
+  return CLI_TOOL_SPECS.map((spec) => ({
+    id: spec.id,
+    name: spec.name,
+    command: spec.command
+  }))
 }
 
 function catalogTool(agent: CatalogAgent): ToolDefinition {
@@ -616,28 +638,26 @@ export function resolveTool(settings: AppSettings, query: string): ToolDefinitio
   )
   if (direct) return direct
 
+  const qAliases = new Set([q, ...executableAliasesFor(q)])
   const byExecutable = tools.find((tool) => {
     const exe = firstToken(tool.command).toLowerCase()
-    if (exe === q) return true
-    if ((q === 'antigravity' && exe === 'agy') || (q === 'agy' && exe === 'antigravity')) return true
-    return false
+    return exe.length > 0 && qAliases.has(exe)
   })
   if (byExecutable) return byExecutable
 
   const agent = catalogAgents().find(
     (entry) =>
-      entry.id.toLowerCase() === q ||
+      qAliases.has(entry.id.toLowerCase()) ||
       entry.name.toLowerCase() === q ||
-      firstToken(entry.command).toLowerCase() === q ||
-      (q === 'antigravity' && entry.id.toLowerCase() === 'agy') ||
-      (q === 'agy' && entry.id.toLowerCase() === 'antigravity')
+      qAliases.has(firstToken(entry.command).toLowerCase())
   )
   if (!agent) return null
 
+  const agentAliases = new Set([agent.id.toLowerCase(), ...executableAliasesFor(agent.id)])
   const represented = tools.find(
     (tool) =>
       tool.name.trim().toLowerCase() === agent.name.toLowerCase() ||
-      firstToken(tool.command).toLowerCase() === agent.id.toLowerCase()
+      agentAliases.has(firstToken(tool.command).toLowerCase())
   )
   if (represented) return represented
   if ((settings.seededTools ?? []).includes(agent.id)) return null
@@ -648,9 +668,10 @@ export function resolveTool(settings: AppSettings, query: string): ToolDefinitio
 export function tombstoneCatalogTool(settings: AppSettings, tool: ToolDefinition): void {
   const exe = firstToken(tool.command).toLowerCase()
   if (!exe) return
+  const exeFamily = new Set([exe, ...executableAliasesFor(exe)])
   settings.seededTools ??= []
   for (const agent of catalogAgents()) {
-    if (agent.id.toLowerCase() !== exe) continue
+    if (!exeFamily.has(agent.id.toLowerCase())) continue
     if (!settings.seededTools.includes(agent.id)) settings.seededTools.push(agent.id)
   }
 }
@@ -662,12 +683,16 @@ export function seedAiCliTools(settings: AppSettings): string[] {
     const stored = (t.command ?? '').trim().toLowerCase()
     if (!stored) continue
     known.add(stored)
-    // Match catalogue entries by executable, not by the full command line: an
-    // existing `qodercli --yolo` is already the `qodercli` entry, and matching
-    // the whole string would seed a duplicate next to it.
-    known.add(firstToken(stored))
+    // Match catalogue entries by executable (and its sibling aliases), not by
+    // the full command line: an existing `qodercli --yolo` or `qoder --yolo` is
+    // already the `qodercli` entry, and matching the whole string would seed a
+    // duplicate next to it.
+    const exe = firstToken(stored)
+    known.add(exe)
+    for (const alias of executableAliasesFor(exe)) known.add(alias)
   }
-  for (const command of AI_CLI_CATALOG) {
+  for (const spec of CLI_TOOL_SPECS) {
+    const command = spec.id
     if (settings.seededTools.includes(command)) continue
     if (known.has(command)) {
       // Already present under that name, so there is nothing to seed — but it has
@@ -676,9 +701,8 @@ export function seedAiCliTools(settings: AppSettings): string[] {
       continue
     }
     if (!onPath(command)) continue
-    const preset = AI_CLI_LAUNCH_OVERRIDES[command]
-    const toolName = preset?.name ?? command
-    const toolCommand = preset?.command ?? command
+    const toolName = spec.name
+    const toolCommand = spec.command
     settings.tools.push({
       name: toolName,
       command: toolCommand,
@@ -689,6 +713,7 @@ export function seedAiCliTools(settings: AppSettings): string[] {
     known.add(toolName.toLowerCase())
     known.add(toolCommand.toLowerCase())
     known.add(command)
+    for (const alias of spec.aliases ?? []) known.add(alias.toLowerCase())
     settings.seededTools.push(command)
     added.push(command)
   }

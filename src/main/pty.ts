@@ -11,7 +11,7 @@ import { isAbsolute, join } from 'node:path'
 import type { IPty } from 'node-pty'
 import type { TerminalThemeSpec } from '../shared/protocol'
 import { Log } from './util/log'
-import { searchDirectories, which } from './settings'
+import { resolveLaunchExecutable, searchDirectories, which } from './settings'
 import { CapResponder } from './capabilities'
 import { clearProcessCache, foregroundProcessName, shortProcessName } from './processTree'
 import { getWinSys } from './winSys'
@@ -283,11 +283,11 @@ export class PtySession extends EventEmitter {
       const dedicated = this.startupCommand.length > 0 && this.closeOnExit
 
       let cmd = this.startupCommand
-      const token = (cmd.trim().split(/\s+/)[0] || '').toLowerCase()
-      if (token === 'antigravity' && !which('antigravity') && which('agy')) {
-        cmd = cmd.replace(/^antigravity\b/i, 'agy')
-      } else if (token === 'agy' && !which('agy') && which('antigravity')) {
-        cmd = cmd.replace(/^agy\b/i, 'antigravity')
+      const trimmedCmd = cmd.trim()
+      const token = trimmedCmd.split(/\s+/)[0] || ''
+      const launchExe = token ? resolveLaunchExecutable(token) : null
+      if (launchExe && launchExe.toLowerCase() !== token.toLowerCase()) {
+        cmd = `${launchExe}${trimmedCmd.slice(token.length)}`
       }
 
       if (dedicated) {

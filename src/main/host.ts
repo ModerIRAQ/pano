@@ -28,7 +28,14 @@ import { PtyRegistry } from './pty'
 import { RemoteConnections } from './remote/connection'
 import { posixBasename } from './remote/posix'
 import { findRemoteServer } from '../shared/remote'
-import { SettingsService, agentEntries, firstToken, resolveTool, which } from './settings'
+import {
+  SettingsService,
+  agentEntries,
+  firstToken,
+  resolveTool,
+  searchDirectories,
+  which
+} from './settings'
 import { isAgentVisible, type AgentEntry } from '../shared/agents'
 import {
   builtInCommands,
@@ -847,9 +854,13 @@ export class Host {
   private toolLaunchProblem(tool: ToolDefinition): string | null {
     const problem = validateTool(tool, existsSync)
     if (problem) return `Tool '${tool.name}' is not runnable: ${problem}`
-    if (tool.launchDirectly && !which(firstToken(tool.command))) {
+    if (tool.launchDirectly) {
       const exe = firstToken(tool.command)
-      return `'${exe}' is not installed, or is not on PATH.`
+      // Retry once with a fresh PATH/registry scan on cache miss so a newly
+      // installed tool or stale cache never blocks a click.
+      if (!which(exe) && !which(exe, true)) {
+        return `'${exe}' is not installed, or is not on PATH.`
+      }
     }
     return null
   }
@@ -861,7 +872,7 @@ export class Host {
    * burst of attempts replaces the message instead of stacking dialogs.
    */
   private notifyToolMissing(name: string, command: string, reason: string): void {
-    Log.info(`Tool unavailable: ${reason}`)
+    Log.info(`Tool unavailable: ${reason} (searched ${searchDirectories().length} PATH dirs)`)
     this.send(PushChannels.command, { kind: 'tool-missing', name, command, reason })
   }
 
