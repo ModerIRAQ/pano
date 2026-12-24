@@ -29,6 +29,17 @@ asarUnpack:
   - '**/node_modules/better-sqlite3/**'
   - 'out/native/**'
 
+# Ship tray and window icons as real files under resources/icons/ so packaged
+# Windows/macOS/Linux builds can always load them (buildResources is excluded
+# from app.asar by default).
+extraResources:
+  - from: build/tray.png
+    to: icons/tray.png
+  - from: build/icon.ico
+    to: icons/icon.ico
+  - from: build/icon.png
+    to: icons/icon.png
+
 win:
   target:
     - target: nsis

@@ -34,13 +34,20 @@ export class TrayIcon {
   /** @returns false when the platform has no tray or the icon is missing. */
   show(iconPath: string): boolean {
     if (this.tray) return true
-    if (process.platform === 'linux' && !existsSync(iconPath)) {
-      Log.warn('Tray: icon file is missing; the tray icon will not be shown')
-      return false
+    const candidates = [iconPath, ...resolveTrayIconCandidates().filter((p) => p !== iconPath)]
+    let image = nativeImage.createEmpty()
+    let loadedFrom = ''
+    for (const candidate of candidates) {
+      if (!candidate || !existsSync(candidate)) continue
+      const next = nativeImage.createFromPath(candidate)
+      if (!next.isEmpty()) {
+        image = next
+        loadedFrom = candidate
+        break
+      }
     }
-    const image = nativeImage.createFromPath(iconPath)
     if (image.isEmpty()) {
-      Log.warn('Tray: the icon could not be loaded')
+      Log.warn(`Tray: icon could not be loaded (checked: ${candidates.join(', ')})`)
       return false
     }
     // A small tray icon is unreadable; let the OS pick the size from the density.
@@ -49,7 +56,7 @@ export class TrayIcon {
     try {
       this.tray = new Tray(image)
     } catch (err) {
-      Log.warn('Tray: could not be created', err)
+      Log.warn(`Tray: could not be created from ${loadedFrom}`, err)
       return false
     }
 
@@ -91,10 +98,51 @@ export class TrayIcon {
   }
 }
 
+export function resolveTrayIconCandidates(
+  isPackaged = app.isPackaged,
+  resourcesPath = process.resourcesPath,
+  mainDir = __dirname
+): string[] {
+  if (isPackaged) {
+    return [
+      join(resourcesPath, 'icons', 'tray.png'),
+      join(resourcesPath, 'icons', 'icon.ico'),
+      join(resourcesPath, 'icons', 'icon.png'),
+      join(resourcesPath, 'app.asar.unpacked', 'build', 'tray.png'),
+      join(mainDir, '..', '..', 'build', 'tray.png')
+    ]
+  }
+  return [
+    join(mainDir, '..', '..', 'build', 'tray.png'),
+    join(mainDir, '..', '..', 'build', 'icon.ico'),
+    join(mainDir, '..', '..', 'build', 'icon.png')
+  ]
+}
+
 export function trayIconPath(): string {
-  // Packaged: the icon is unpacked beside the app resources (it is a binary, so
-  // `asarUnpack` in electron-builder.yml keeps it as a real file).
-  if (app.isPackaged) return join(process.resourcesPath, 'app.asar.unpacked', 'build', 'tray.png')
-  // Dev: `__dirname` is `out/main`, so the repository's `build/` is two levels up.
-  return join(__dirname, '..', '..', 'build', 'tray.png')
+  const candidates = resolveTrayIconCandidates()
+  return candidates.find((p) => existsSync(p)) ?? candidates[0]
+}
+
+export function resolveAppIconCandidates(
+  isPackaged = app.isPackaged,
+  resourcesPath = process.resourcesPath,
+  mainDir = __dirname
+): string[] {
+  if (isPackaged) {
+    return [
+      join(resourcesPath, 'icons', 'icon.ico'),
+      join(resourcesPath, 'icons', 'icon.png'),
+      join(mainDir, '..', '..', 'build', 'icon.ico')
+    ]
+  }
+  return [
+    join(mainDir, '..', '..', 'build', 'icon.ico'),
+    join(mainDir, '..', '..', 'build', 'icon.png')
+  ]
+}
+
+export function appIconPath(): string {
+  const candidates = resolveAppIconCandidates()
+  return candidates.find((p) => existsSync(p)) ?? candidates[0]
 }

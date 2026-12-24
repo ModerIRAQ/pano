@@ -19,9 +19,9 @@
  *  - the window is excluded from Alt-Tab capture issues by keeping `title` set.
  */
 import { BrowserWindow, app, nativeTheme, screen } from 'electron'
-import { join } from 'node:path'
 import { release } from 'node:os'
 import { Log } from './util/log'
+import { appIconPath } from './tray'
 import { captureWindowState, clampToDisplays, fitChildSize, type WindowBounds, type WindowStateStore } from './windowState'
 import type { AppSettings } from '../shared/types'
 
@@ -181,7 +181,7 @@ export function createMainWindow(deps: WindowDeps, settings: AppSettings): Brows
     minWidth: 720,
     minHeight: 480,
     title: deps.title,
-    icon: join(__dirname, '../../build/icon.ico'),
+    icon: appIconPath(),
     webPreferences: {
       preload: deps.preloadPath,
       contextIsolation: true,
